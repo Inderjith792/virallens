@@ -26,7 +26,8 @@
     "zod": "^3.24.1",
     "@napi-rs/canvas": "^0.1.68",
     "pdfjs-dist": "^4.10.38",
-    "tesseract.js": "^6.0.1"
+    "tesseract.js": "^6.0.1",
+    "express-rate-limit": "^7.5.0"
   },
   "devDependencies": {
     "@types/cors": "^2.8.17",
