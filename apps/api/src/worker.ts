@@ -54,7 +54,7 @@ async function processJob(job: IngestionJob) {
     if (error) throw error;
   }
   const { error: metadataError } = await supabase.from("document_versions")
-    .update({ page_count: readablePages.length, extraction_warning: extractionWarning })
+    .update({ page_count: pages.length, extraction_warning: extractionWarning })
     .eq("id", job.version_id);
   if (metadataError) throw metadataError;
 
@@ -64,7 +64,7 @@ async function processJob(job: IngestionJob) {
 }
 
 async function pollOnce() {
-  const { data, error } = await supabase.rpc("claim_document_ingestion_job", { worker_id: workerId, lease_seconds: 1800 });
+  const { data, error } = await supabase.rpc("claim_document_ingestion_job", { worker_id: workerId, lease_seconds: 3600 });
   if (error) throw error;
   const job = (data?.[0] ?? null) as IngestionJob | null;
   if (!job) return false;
