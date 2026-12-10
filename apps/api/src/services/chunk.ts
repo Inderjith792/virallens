@@ -34,7 +34,7 @@ export async function extractPdfPages(buffer: Buffer): Promise<ExtractedPage[]> 
   });
   return parsed.text.split(PAGE_SEPARATOR)
     .map((text: string, index: number) => ({ page: index + 1, text: text.replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim() }))
-    .filter((page: ExtractedPage) => page.text.length > 0);
+    ;
 }
 
 export function chunkPages(pages: ExtractedPage[], maxChars = 1800, overlap = 220): TextChunk[] {
