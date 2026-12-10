@@ -161,6 +161,18 @@ export default function Home() {
     } finally { setBusy(false); }
   }
 
+  async function retryVersion(documentId: string, version: number) {
+    setBusy(true);
+    try {
+      await apiRequest(`/api/documents/${documentId}/versions/${version}/retry`, { method: "POST" });
+      setNotice(`Version ${version} has been queued for reprocessing.`);
+      await loadDocs();
+      await loadVersions(documentId);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Retry failed.");
+    } finally { setBusy(false); }
+  }
+
   async function downloadActive(id: string) {
     try {
       const data = await apiRequest(`/api/documents/${id}/download`);
@@ -270,6 +282,7 @@ export default function Home() {
                         <span className={version.version === doc.active_version ? "font-semibold text-emerald-700" : "text-black/45"}>{version.version === doc.active_version ? "Active" : version.status}</span>
                         {version.extraction_warning && <p className="basis-full text-[10px] text-amber-700">{version.extraction_warning}</p>}
                         {version.lastError && <p className="basis-full text-[10px] text-rose-700">Processing failed: {version.lastError}</p>}
+                        {version.status === "failed" && <button disabled={busy} className="basis-full text-left text-[10px] font-medium text-accent" onClick={() => void retryVersion(doc.id, version.version)}>Retry indexing</button>}
                       </div>
                     )) : <p className="text-[11px] text-black/40">No version history available.</p>}
                   </div>
