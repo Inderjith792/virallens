@@ -86,7 +86,7 @@ export default function Home() {
     }
   }, [user, loadDocs]);
 
-  async function auth() {
+  useEffect(() => {\n    if (!user || !docs.some((doc) => doc.pendingVersion || doc.status === "processing")) return;\n    const timer = window.setInterval(() => {\n      void loadDocs().catch((error) => setNotice(error instanceof Error ? error.message : "Could not refresh document status."));\n      if (expandedVersions) void loadVersions(expandedVersions);\n    }, 4000);\n    return () => window.clearInterval(timer);\n  }, [user, docs, expandedVersions, loadDocs, loadVersions]);\n\n  async function auth() {
     if (!supabase) return setNotice("Configure the NEXT_PUBLIC Supabase environment variables.");
     setBusy(true);
     try {
