@@ -11,9 +11,7 @@ export async function recognizePdfPages(buffer: Buffer, pageNumbers: number[]): 
     throw new Error(`OCR page limit exceeded. This PDF needs OCR on ${pageNumbers.length} pages; the configured limit is ${MAX_OCR_PAGES}.`);
   }
 
-  const globals = globalThis as typeof globalThis & {
-    DOMMatrix?: typeof DOMMatrix; ImageData?: typeof ImageData; Path2D?: typeof Path2D;
-  };
+  const globals = globalThis as any;
   globals.DOMMatrix ??= DOMMatrix;
   globals.ImageData ??= ImageData;
   globals.Path2D ??= Path2D;
@@ -27,7 +25,7 @@ export async function recognizePdfPages(buffer: Buffer, pageNumbers: number[]): 
       const viewport = page.getViewport({ scale: RENDER_SCALE });
       const canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
       const context = canvas.getContext("2d");
-      await page.render({ canvas: canvas as any, canvasContext: context as any, viewport }).promise;
+      await page.render({ canvas: canvas as any, canvasContext: context as any, viewport } as any).promise;
       const result = await worker.recognize(canvas.toBuffer("image/png"));
       const text = result.data.text.replace(/\r/g, "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
       output.set(pageNumber, text);
