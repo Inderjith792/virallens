@@ -22,7 +22,7 @@ ViralLens is deliberately LLM-free. It extracts searchable text from private PDF
 - OCR uses Tesseract.js. First use downloads the selected language data; deploy with outbound access or preconfigure the Tesseract cache. OCR is capped by `OCR_MAX_PAGES` to control memory and latency.
 - Table preservation is best-effort based on text positions exposed by the PDF text layer. Complex merged cells, charts, handwriting and unusual multi-column layouts need additional extraction and validation.
 - The API currently applies in-memory IP-based rate limits to upload and chat routes. Use a shared Redis-backed store for multi-instance deployments. Malware scanning, formal audit events, operational alerting and load testing remain required before a broad public launch.
-- Existing Supabase installations must apply migrations `202612100001_evidence_first_search.sql`, `202612100002_ai_usage_metering.sql`, `202612100003_durable_document_ingestion.sql`, `202612100004_atomic_version_reservation.sql`, `202612100005_enforce_document_version_relationships.sql` and `202612100006_retry_failed_ingestion.sql` in order. Editing SQL files does not update a hosted database automatically.
+- Existing Supabase installations must apply migrations `202612100001_evidence_first_search.sql`, `202612100002_ai_usage_metering.sql` (a no-op retained for migration-history continuity), `202612100003_durable_document_ingestion.sql`, `202612100004_atomic_version_reservation.sql`, `202612100005_enforce_document_version_relationships.sql`, `202612100006_retry_failed_ingestion.sql` and `202612100007_remove_ai_usage_metering.sql` in order. The final migration removes any legacy usage table left by earlier builds. Editing SQL files does not update a hosted database automatically.
 
 ## Stack
 
