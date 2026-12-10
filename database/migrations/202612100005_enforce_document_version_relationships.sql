@@ -11,6 +11,8 @@ alter table public.document_chunks
 alter table public.document_chunks
   drop constraint if exists document_chunks_version_id_fkey;
 alter table public.document_chunks
+  drop constraint if exists document_chunks_version_document_fkey;
+alter table public.document_chunks
   add constraint document_chunks_version_document_fkey
   foreign key (version_id, document_id)
   references public.document_versions(id, document_id)
@@ -20,6 +22,8 @@ alter table public.document_ingestion_jobs
   drop constraint if exists document_ingestion_jobs_document_id_fkey;
 alter table public.document_ingestion_jobs
   drop constraint if exists document_ingestion_jobs_version_id_fkey;
+alter table public.document_ingestion_jobs
+  drop constraint if exists document_ingestion_jobs_version_document_fkey;
 alter table public.document_ingestion_jobs
   add constraint document_ingestion_jobs_version_document_fkey
   foreign key (version_id, document_id)
