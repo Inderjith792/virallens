@@ -109,6 +109,7 @@ export function createApp() {
 
   app.post("/api/documents/:id/versions", auth, upload.single("file"), async (req: UserRequest, res, next) => {
     let storageKey: string | undefined;
+    let versionId: string | undefined;
     try {
       if (!req.file) return res.status(400).json({ error: { code: "PDF_REQUIRED", message: "Choose a PDF file." } });
       const pages = await readPdf(req.file);
@@ -120,7 +121,7 @@ export function createApp() {
       const { data: versions, error: versionsError } = await supabase.from("document_versions").select("version").eq("document_id", id).order("version", { ascending: false }).limit(1);
       if (versionsError) throw versionsError;
       const version = (versions?.[0]?.version ?? 0) + 1;
-      const versionId = randomUUID();
+      versionId = randomUUID();
       storageKey = `${owner}/${id}/v${version}.pdf`;
       const { error: storeError } = await supabase.storage.from(bucket).upload(storageKey, req.file.buffer, { contentType: "application/pdf", upsert: false });
       if (storeError) throw storeError;
@@ -143,6 +144,7 @@ export function createApp() {
       if (activateError) throw activateError;
       res.status(201).json({ documentId: id, version, pages: pages.length, chunks: rows.length, status: "ready" });
     } catch (error) {
+      if (versionId && req.supabase) await req.supabase.from("document_versions").delete().eq("id", versionId);
       if (storageKey && req.supabase) await req.supabase.storage.from(bucket).remove([storageKey]);
       next(error);
     }
@@ -152,6 +154,9 @@ export function createApp() {
     try {
       const parsed = chatRequestSchema.safeParse(req.body);
       if (!parsed.success) return res.status(400).json({ error: { code: "INVALID_REQUEST", message: "Provide a valid question and document selection." } });
+      if (parsed.data.documentIds && parsed.data.documentIds.length === 0) {
+        return res.json({ answer: "Select at least one document before asking a question.", insufficientEvidence: true, citations: [] });
+      }
       const expression = buildSearchExpression(parsed.data.question);
       if (!expression) return res.json({ answer: "Please include a document term, name, date, amount or phrase so I can search accurately.", insufficientEvidence: true, citations: [] });
       const { data, error } = await req.supabase!.rpc("search_document_chunks", {
@@ -176,6 +181,8 @@ export function createApp() {
       if (error || !document) return res.status(404).json({ error: { code: "NOT_FOUND", message: "Document not found." } });
       const { data: versions, error: versionError } = await supabase.from("document_versions").select("storage_key").eq("document_id", id);
       if (versionError) throw versionError;
+      const { error: markError } = await supabase.from("documents").update({ status: "deleting" }).eq("id", id);
+      if (markError) throw markError;
       const keys = [...new Set([document.storage_key, ...(versions ?? []).map((version: any) => version.storage_key)])];
       const { error: removeError } = await supabase.storage.from(bucket).remove(keys);
       if (removeError) throw removeError;
