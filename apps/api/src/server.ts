@@ -87,6 +87,11 @@ export function createApp() {
       validatePdf(req.file);
       const supabase = req.supabase!;
       const owner = req.userId!;
+      const { count: documentCount, error: countError } = await supabase.from("documents").select("id", { count: "exact", head: true });
+      if (countError) throw countError;
+      if ((documentCount ?? 0) >= Number(process.env.MAX_DOCUMENTS_PER_USER ?? 100)) {
+        return res.status(429).json({ error: { code: "DOCUMENT_QUOTA", message: "Your workspace has reached its document limit." } });
+      }
       const name = req.file.originalname.replace(/[\\/]/g, "_").slice(0, 180);
       documentId = randomUUID();
       const versionId = randomUUID();
