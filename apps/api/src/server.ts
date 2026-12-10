@@ -39,8 +39,7 @@ async function auth(req: UserRequest, res: Response, next: NextFunction) {
 }
 
 const userRateLimit = (windowMs: number, limit: number) => rateLimit({
-  windowMs, limit, standardHeaders: true, legacyHeaders: false,
-  keyGenerator: (req) => (req as UserRequest).userId ?? req.ip ?? "unknown"
+  windowMs, limit, standardHeaders: true, legacyHeaders: false
 });
 const uploadLimiter = userRateLimit(15 * 60 * 1000, 12);
 const chatLimiter = userRateLimit(60 * 1000, 45);
