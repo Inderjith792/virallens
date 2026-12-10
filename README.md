@@ -20,11 +20,11 @@ ViralLens helps people find and verify information in private documents. Core se
 
 - Run the API and ingestion worker as separate processes. The worker needs `SUPABASE_SERVICE_ROLE_KEY`; keep it server-side and never expose it to the browser.
 - For local development, run `npm run dev` in one terminal and `npm run worker:dev --workspace @virallens/api` in another. The worker will poll the durable queue.
-- For production, deploy `Dockerfile.worker` as a long-running worker service alongside the web app and API. A Vercel serverless function is not a substitute for this continuously running worker.
+- For production, deploy the Next.js web app to Vercel (or another Node host), `Dockerfile.api` as the Express API service, and `Dockerfile.worker` as a long-running worker service. A Vercel serverless function is not a substitute for the continuously running ingestion worker.
 - OCR uses Tesseract.js. First use downloads the selected language data; deploy with outbound access or preconfigure the Tesseract cache. OCR is capped by `OCR_MAX_PAGES` to control memory and latency.
 - Table preservation is best-effort based on text positions exposed by the PDF text layer. Complex merged cells, charts, handwriting and unusual multi-column layouts need additional extraction and validation.
 - AI synthesis is opt-in and only receives retrieved source passages. It must cite source markers, but model output still requires human verification.
-- Malware scanning, formal audit events, shared Redis-backed rate-limit storage for multi-instance deployments, operational alerting and load testing remain required before a broad public launch.
+- The API currently applies in-memory IP-based rate limits to upload and chat routes. Use a shared Redis-backed store for multi-instance deployments. Malware scanning, formal audit events, operational alerting and load testing remain required before a broad public launch.
 - Existing Supabase installations must apply migrations `202612100001_evidence_first_search.sql`, `202612100002_ai_usage_metering.sql`, `202612100003_durable_document_ingestion.sql` and `202612100004_atomic_version_reservation.sql` in order. Editing SQL files does not update a hosted database automatically.
 
 ## Stack
