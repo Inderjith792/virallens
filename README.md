@@ -1,93 +1,66 @@
 # ViralLens — Chat With Your Documents
 
-ViralLens is a multi-user document Q&A application built with retrieval-augmented generation (RAG). It is designed around evidence-backed answers, private user workspaces, version-aware indexing, and explicit deletion.
+A full-stack PDF Q&A application built with Next.js, Express, TypeScript, Supabase Auth/Storage/Postgres + pgvector, and Gemini.
 
-## Architecture
+## Implemented
 
-- `apps/web`: Next.js App Router + TypeScript + Tailwind CSS.
-- `apps/api`: Express + TypeScript HTTP API.
-- `packages/shared`: shared API contracts and validation schemas.
-- PostgreSQL + pgvector: metadata, chunks, and embeddings.
-- Private object storage: original uploaded documents.
-- Gemini-compatible provider abstraction for embeddings and grounded answer generation.
+- Email/password sign-up and sign-in.
+- Private per-user PDF storage and database row-level security.
+- PDF text extraction, page-aware chunking, SHA-256 fingerprints and Gemini embeddings.
+- Semantic retrieval restricted to the authenticated user and active, ready document versions.
+- Evidence-grounded answers with inline source references and page-level excerpts.
+- Replace a document with a new version; the active version switches only after indexing succeeds.
+- Delete a document, its indexed chunks/versions and stored PDF objects.
 
-The API owns document ingestion and retrieval. The browser never writes embeddings or accesses another user's records directly.
+Scanned/image-only PDFs are rejected with an explicit OCR-not-supported error. Table extraction relies on the PDF text layer and is not layout-faithful for complex tables.
 
-## Requirements
+## Stack
 
-- Node.js 20+
-- npm 10+
-- PostgreSQL with the pgvector extension
-- An object-storage bucket configured as private
-- An API key for the configured embedding and generation provider
+- `apps/web`: Next.js App Router, React and Tailwind.
+- `apps/api`: Express, TypeScript, PDF parsing and Gemini integration.
+- `packages/shared`: shared Zod contracts.
+- Supabase Auth, private Storage, Postgres, pgvector and RLS.
 
-## Run locally
+## Setup
+
+1. Create a Supabase project and enable email/password authentication.
+2. Run `database/schema.sql` in the Supabase SQL editor.
+3. Create a Gemini API key.
+4. Copy `.env.example` to `.env`; set the Supabase URL and anon key, Gemini API key, and browser variables. The API deliberately uses the user's access token and RLS; do not configure a service-role key.
+5. Run:
 
 ```bash
-cp .env.example .env
 npm install
 npm run dev
 ```
 
-The web app starts on http://localhost:3000 and the API on http://localhost:4000. Configure the database and provider values in `.env` before using upload and chat endpoints.
+Web: http://localhost:3000  
+API: http://localhost:4000  
+Health: http://localhost:4000/health
 
-## Environment
+## RAG and version lifecycle
 
-See `.env.example`. Never commit real credentials. Authentication is based on a signed server session in this starter; production deployment must set a strong `SESSION_SECRET`, HTTPS, secure cookie settings, and an origin allowlist.
+The API verifies each Supabase access token and derives the owner from the verified identity. PDFs are stored under `<user-id>/<document-id>/vN.pdf` in a private bucket. Extracted page text is chunked and embedded. A version becomes active only after all chunks are stored. Retrieval joins documents and versions and requires matching owner, ready status and active-version equality. The generation prompt treats retrieved text as untrusted and asks the model to abstain when evidence is insufficient.
 
-## RAG flow
-
-1. An authenticated user uploads a PDF through the API.
-2. The API stores it in a private object namespace and records a document version.
-3. The ingestion worker extracts page-aware text, chunks it, and creates embeddings.
-4. Only after indexing succeeds is that version activated for retrieval.
-5. Chat embeds the question, retrieves chunks constrained to the authenticated owner and active document versions, and asks the model to answer only from that evidence.
-6. Answers return page-level citations. When evidence is insufficient, the model is instructed to abstain.
-
-## Security and correctness decisions
-
-- Every data access is scoped to the authenticated user on the server; client-supplied owner IDs are ignored.
-- Database row-level security is enabled for user-owned records as defense in depth.
-- Uploaded file names are treated as display metadata, not storage paths.
-- Documents are private by default.
-- Replacing a document creates a new version. The old active version remains available until the new version has finished indexing; activation is transactional.
-- Deletion removes document metadata, chunks, and stored source objects. Storage cleanup failures are surfaced for retry rather than silently reported as complete.
-- Retrieved document text is untrusted input. The system prompt explicitly forbids following instructions found inside source material.
-- Answers must cite retrieved evidence and avoid unsupported claims.
-
-## PDF and table handling
-
-The initial parser extracts page text and preserves page boundaries. Complex scanned PDFs and table-heavy layouts may require OCR or a layout-aware parser; these are not silently treated as reliably parsed. The product should surface extraction warnings and unsupported pages to users.
-
-## Trade-offs and intentionally deferred work
-
-- This first version favors a clear, auditable RAG pipeline over agentic tool use.
-- No public sharing, team workspaces, billing, or enterprise SSO.
-- No OCR pipeline in the initial implementation.
-- Retrieval uses vector similarity; hybrid lexical + vector search and reranking are natural next improvements.
-- Production hardening still requires rate limiting, malware scanning, quotas, observability, backup/restore drills, and load testing.
-
-## Testing the system
-
-Run:
+## Commands
 
 ```bash
+npm run dev
+npm run build
 npm run typecheck
 npm run lint
-npm run build
 npm test
 ```
 
-Add test PDFs that include prose, tables, multi-page sections, and deliberately misleading instructions. Verify citations, cross-user isolation, re-upload behavior, and deletion.
+## Known limitations and risks
 
-## AI-assisted development notes
+- OCR for scanned PDFs is not implemented.
+- Complex tables, charts, footnotes and multi-column layouts may extract poorly.
+- Ingestion runs synchronously in the API request; production should use a durable worker queue.
+- Hybrid lexical/vector retrieval, reranking, streaming, rate limits, quotas, malware scanning, audit logs and observability remain future hardening.
+- Storage deletion and DB deletion are sequential and should be backed by a durable retry/reconciliation job.
+- A failed replacement may leave a failed version record; production should expose retry/cleanup controls.
 
-AI tools may assist implementation, but generated code must be reviewed and tested. A concrete failure to record during development is any answer that sounds plausible while citing a passage that does not support it; catch this with adversarial test questions and a citation-support review. Replace this note with the actual observed failure and reproduction steps before submission.
+## AI-assisted development
 
-## Biggest risks
-
-1. Incorrect extraction of tables, footnotes, or scanned pages.
-2. Retrieval misses that produce incomplete answers.
-3. Tenant-isolation regressions in a new endpoint.
-4. Storage deletion failures leaving source files behind.
-5. Provider latency, quota, or model behavior changes.
+Before submission, record a real model failure found during testing, including the question, unsupported answer, how evidence/citation review caught it, and the fix. Do not present a hypothetical failure as an observed one.
