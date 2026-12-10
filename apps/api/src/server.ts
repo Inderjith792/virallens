@@ -146,25 +146,25 @@ export function createApp() {
       const supabase = req.supabase!;
       const owner = req.userId!;
       const id = req.params.id;
-      const { data: document, error: documentError } = await supabase.from("documents").select("id,name").eq("id", id).single();
+      const { data: document, error: documentError } = await supabase.from("documents").select("id").eq("id", id).single();
       if (documentError || !document) return res.status(404).json({ error: { code: "NOT_FOUND", message: "Document not found." } });
-      const { data: versions, error: versionsError } = await supabase.from("document_versions").select("version").eq("document_id", id).order("version", { ascending: false }).limit(1);
-      if (versionsError) throw versionsError;
-      const version = (versions?.[0]?.version ?? 0) + 1;
-      versionId = randomUUID();
-      storageKey = `${owner}/${id}/v${version}.pdf`;
+      storageKey = `${owner}/${id}/${randomUUID()}.pdf`;
       const { error: storeError } = await supabase.storage.from(bucket).upload(storageKey, req.file.buffer, { contentType: "application/pdf", upsert: false });
       if (storeError) throw storeError;
-      const { error: insertError } = await supabase.from("document_versions").insert({
-        id: versionId, document_id: id, version, storage_key: storageKey,
-        sha256: createHash("sha256").update(req.file.buffer).digest("hex"), status: "processing"
+      const { data: reservation, error: reservationError } = await supabase.rpc("reserve_document_version", {
+        target_document_id: id,
+        target_storage_key: storageKey,
+        target_sha256: createHash("sha256").update(req.file.buffer).digest("hex")
       });
-      if (insertError) throw insertError;
+      if (reservationError) throw reservationError;
+      const allocated = reservation?.[0];
+      if (!allocated?.version_id || !allocated?.version_number) throw new Error("Could not reserve a document version.");
+      versionId = allocated.version_id;
       const { error: jobError } = await supabase.from("document_ingestion_jobs").insert({
         owner_id: owner, document_id: id, version_id: versionId, storage_key: storageKey
       });
       if (jobError) throw jobError;
-      res.status(202).json({ documentId: id, version, status: "queued" });
+      res.status(202).json({ documentId: id, version: allocated.version_number, status: "queued" });
     } catch (error) {
       if (versionId && req.supabase) await req.supabase.from("document_versions").delete().eq("id", versionId);
       if (storageKey && req.supabase) await req.supabase.storage.from(bucket).remove([storageKey]);
