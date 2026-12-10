@@ -6,7 +6,7 @@ import { createClient, type User } from "@supabase/supabase-js";
 type Doc = { id: string; name: string; status: string; active_version: number | null; created_at: string; pendingVersion?: boolean; pendingVersionStatus?: string | null };
 type Version = { id: string; version: number; status: string; page_count: number | null; sha256: string; extraction_warning: string | null; lastError: string | null; jobStatus: string | null; created_at: string };
 type Citation = { documentId: string; documentName: string; version: number; page: number; excerpt: string; chunkId: string };
-type Message = { role: "user" | "assistant"; content: string; citations?: Citation[]; insufficientEvidence?: boolean; mode?: "evidence" | "synthesis"; synthesisFallback?: boolean };
+type Message = { role: "user" | "assistant"; content: string; citations?: Citation[]; insufficientEvidence?: boolean };
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
 const api = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000").replace(/\/$/, "");
@@ -24,8 +24,6 @@ export default function Home() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(false);
-  const [aiAvailable, setAiAvailable] = useState(false);
-  const [answerMode, setAnswerMode] = useState<"evidence" | "synthesis">("evidence");
   const [notice, setNotice] = useState("");
 
   const getToken = useCallback(async () => {
@@ -66,7 +64,6 @@ export default function Home() {
   }, [apiRequest]);
 
   useEffect(() => {
-    fetch(`${api}/health`).then((response) => response.json()).then((data) => setAiAvailable(data.aiSynthesisAvailable === true)).catch(() => setAiAvailable(false));
   }, []);
 
   useEffect(() => {
@@ -150,11 +147,11 @@ export default function Home() {
       const data = await apiRequest("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: value, documentIds: selected, mode: answerMode })
+        body: JSON.stringify({ question: value, documentIds: selected })
       });
       setMessages((current) => [...current, {
         role: "assistant", content: data.answer, citations: data.citations,
-        insufficientEvidence: data.insufficientEvidence, mode: data.mode, synthesisFallback: data.synthesisFallback
+        insufficientEvidence: data.insufficientEvidence
       }]);
     } catch (error) {
       setMessages((current) => [...current, { role: "assistant", content: error instanceof Error ? error.message : "Request failed." }]);
@@ -295,7 +292,7 @@ export default function Home() {
         <section className="flex min-h-[75vh] flex-col rounded-2xl border bg-white">
           <div className="border-b p-5">
             <h1 className="font-semibold">Ask your documents</h1>
-            <p className="mt-1 text-xs text-black/45">Answers quote matching passages from the selected active document versions.</p>\n            <div className="mt-3 flex flex-wrap items-center gap-3 text-xs">\n              <label className="flex items-center gap-2 text-black/60"><input type="radio" name="answer-mode" checked={answerMode === "evidence"} onChange={() => setAnswerMode("evidence")} /> Evidence only</label>\n              {aiAvailable && <label className="flex items-center gap-2 text-black/60"><input type="radio" name="answer-mode" checked={answerMode === "synthesis"} onChange={() => setAnswerMode("synthesis")} /> AI synthesis with citations</label>}\n            </div>
+            <p className="mt-1 text-xs text-black/45">Answers quote matching passages from the selected active document versions.</p>
           </div>
           <div className="flex-1 space-y-5 overflow-y-auto p-5">
             {!messages.length && <div className="grid min-h-[45vh] place-items-center text-center">
@@ -303,7 +300,7 @@ export default function Home() {
             </div>}
             {messages.map((message, index) => (
               <article key={index} className={message.role === "user" ? "ml-auto max-w-[85%] rounded-2xl bg-ink p-4 text-sm text-white" : "max-w-[90%] rounded-2xl bg-stone-50 p-4 text-sm"}>
-                {message.role === "assistant" && <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-black/35">{message.synthesisFallback ? "AI unavailable · evidence fallback" : message.mode === "synthesis" ? "AI synthesis · cited" : "Evidence extraction"}</p>}
+                {message.role === "assistant" && <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-black/35">"Evidence extraction"</p>}
                 <p className="whitespace-pre-wrap leading-7">{message.content}</p>
                 {message.insufficientEvidence && <p className="mt-3 text-xs text-amber-700">Insufficient evidence in selected sources.</p>}
                 {!!message.citations?.length && <div className="mt-4 border-t pt-3">
