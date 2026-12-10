@@ -169,8 +169,9 @@ export function createApp() {
       const supabase = req.supabase!;
       const owner = req.userId!;
       const id = req.params.id;
-      const { data: document, error: documentError } = await supabase.from("documents").select("id").eq("id", id).single();
+      const { data: document, error: documentError } = await supabase.from("documents").select("id,status").eq("id", id).single();
       if (documentError || !document) return res.status(404).json({ error: { code: "NOT_FOUND", message: "Document not found." } });
+      if (document.status === "deleting") return res.status(409).json({ error: { code: "DOCUMENT_DELETING", message: "This document is being deleted and cannot accept a new version." } });
       storageKey = `${owner}/${id}/${randomUUID()}.pdf`;
       const { error: storeError } = await supabase.storage.from(bucket).upload(storageKey, req.file.buffer, { contentType: "application/pdf", upsert: false });
       if (storeError) throw storeError;
