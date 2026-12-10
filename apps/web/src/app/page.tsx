@@ -250,7 +250,7 @@ export default function Home() {
                 </div>
                 {expandedVersions === doc.id && (
                   <div className="mt-3 border-t pt-3">
-                    {(versions[doc.id] ?? []).length ? versions[doc.id].map((version) => (
+                    {(versions[doc.id] ?? []).length ? (versions[doc.id] ?? []).map((version) => (
                       <div key={version.id} className="flex justify-between py-2 text-[11px]">
                         <span>Version {version.version} · {version.page_count ?? "?"} pages</span>
                         <span className={version.version === doc.active_version ? "font-semibold text-emerald-700" : "text-black/45"}>{version.version === doc.active_version ? "Active" : version.status}</span>
