@@ -128,6 +128,7 @@ export default function Home() {
       setNotice(id
         ? `Version ${result.version} is queued for indexing. It will become active after processing succeeds.`
         : "Your PDF is safely uploaded and queued for indexing.");
+      if (!id && result.document?.id) setSelected((current) => [...new Set([...current, result.document.id])]);
       await loadDocs();
       if (id) await loadVersions(id);
     } catch (error) {
