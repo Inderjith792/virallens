@@ -7,7 +7,7 @@ import rateLimit from "express-rate-limit";
 import { createHash, randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { chatRequestSchema } from "@virallens/shared";
-import { buildEvidenceAnswer, buildSearchExpression, chunkPages, extractPdfPages } from "./services/chunk.js";
+import { buildEvidenceAnswer, buildSearchExpression } from "./services/chunk.js";
 import { synthesizeEvidence } from "./services/ai-provider.js";
 
 type UserRequest = Request & { supabase?: SupabaseClient; userId?: string };
