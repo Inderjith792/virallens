@@ -3,7 +3,7 @@ import cors from "cors";
 import helmet from "helmet";
 import morgan from "morgan";
 import multer from "multer";
-import rateLimit, { ipKeyGenerator } from "express-rate-limit";
+import rateLimit from "express-rate-limit";
 import { createHash, randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { chatRequestSchema } from "@virallens/shared";
@@ -40,7 +40,7 @@ async function auth(req: UserRequest, res: Response, next: NextFunction) {
 
 const userRateLimit = (windowMs: number, limit: number) => rateLimit({
   windowMs, limit, standardHeaders: true, legacyHeaders: false,
-  keyGenerator: (req) => (req as UserRequest).userId ?? ipKeyGenerator(req.ip ?? "unknown")
+  keyGenerator: (req) => (req as UserRequest).userId ?? req.ip ?? "unknown"
 });
 const uploadLimiter = userRateLimit(15 * 60 * 1000, 12);
 const chatLimiter = userRateLimit(60 * 1000, 45);
