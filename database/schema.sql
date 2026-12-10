@@ -37,7 +37,8 @@ create table if not exists public.document_chunks (
   unique (version_id, chunk_index)
 );
 
-create index if not exists document_chunks_search_idx
+drop index if exists public.document_chunks_search_idx;
+create index document_chunks_search_idx
   on public.document_chunks using gin (to_tsvector('english', content));
 create index if not exists document_chunks_owner_idx
   on public.document_chunks(owner_id, document_id);
