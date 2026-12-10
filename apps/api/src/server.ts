@@ -107,6 +107,21 @@ export function createApp() {
     }
   });
 
+  app.get("/api/documents/:id/versions", auth, async (req: UserRequest, res, next) => {
+    try {
+      const { data: document, error: documentError } = await req.supabase!
+        .from("documents").select("id").eq("id", req.params.id).single();
+      if (documentError || !document) return res.status(404).json({ error: { code: "NOT_FOUND", message: "Document not found." } });
+      const { data, error } = await req.supabase!
+        .from("document_versions")
+        .select("id,version,status,page_count,sha256,extraction_warning,created_at")
+        .eq("document_id", req.params.id)
+        .order("version", { ascending: false });
+      if (error) throw error;
+      res.json({ versions: data ?? [] });
+    } catch (error) { next(error); }
+  });
+
   app.post("/api/documents/:id/versions", auth, upload.single("file"), async (req: UserRequest, res, next) => {
     let storageKey: string | undefined;
     let versionId: string | undefined;
