@@ -1,25 +1,55 @@
-"use client";
-import {useEffect,useMemo,useState} from "react";
-import {createClient,type User} from "@supabase/supabase-js";
-type Doc={id:string;name:string;status:string;active_version:number|null;created_at:string};
-type Citation={documentId:string;documentName:string;version:number;page:number;excerpt:string;chunkId:string};
-type Message={role:"user"|"assistant";content:string;citations?:Citation[];insufficientEvidence?:boolean};
-const supabaseUrl=process.env.NEXT_PUBLIC_SUPABASE_URL??"";
-const supabaseKey=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY??"";
-const apiUrl=(process.env.NEXT_PUBLIC_API_URL??"http://localhost:4000").replace(/\/$/,"");
-export default function Home(){
- const supabase=useMemo(()=>supabaseUrl&&supabaseKey?createClient(supabaseUrl,supabaseKey):null,[]);
- const [user,setUser]=useState<User|null>(null),[email,setEmail]=useState(""),[password,setPassword]=useState(""),[mode,setMode]=useState<"signin"|"signup">("signin");
- const [docs,setDocs]=useState<Doc[]>([]),[messages,setMessages]=useState<Message[]>([]),[question,setQuestion]=useState("");
- const [busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[selected,setSelected]=useState<string[]>([]);
- async function token(){const {data}=await supabase!.auth.getSession();return data.session?.access_token??"";}
- async function loadDocs(){if(!user)return;const t=await token();const r=await fetch(`${apiUrl}/api/documents`,{headers:{Authorization:`Bearer ${t}`}});const d=await r.json();if(!r.ok)throw new Error(d.error?.message??"Could not load documents");setDocs(d.documents);setSelected(d.documents.map((x:Doc)=>x.id));}
- useEffect(()=>{if(!supabase)return;supabase.auth.getSession().then(({data})=>setUser(data.session?.user??null));const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>setUser(session?.user??null));return()=>subscription.unsubscribe();},[supabase]);
- useEffect(()=>{if(user)loadDocs().catch(e=>setNotice(e.message));else{setDocs([]);setMessages([]);}},[user]);
- async function authenticate(){if(!supabase)return setNotice("Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY.");setBusy(true);setNotice("");try{const result=mode==="signup"?await supabase.auth.signUp({email,password}):await supabase.auth.signInWithPassword({email,password});if(result.error)throw result.error;if(mode==="signup"&&!result.data.session)setNotice("Check your email to confirm your account, then sign in.");else setUser(result.data.user);}catch(e){setNotice(e instanceof Error?e.message:"Authentication failed");}finally{setBusy(false);}}
- async function uploadFile(file?:File){if(!file)return;if(file.type!=="application/pdf")return setNotice("Only PDF files are supported.");setBusy(true);setNotice("Uploading and indexing PDF…");try{const t=await token(),form=new FormData();form.append("file",file);const r=await fetch(`${apiUrl}/api/documents`,{method:"POST",headers:{Authorization:`Bearer ${t}`},body:form});const d=await r.json();if(!r.ok)throw new Error(d.error?.message??"Upload failed");setNotice(`Indexed ${d.pages} pages into ${d.chunks} searchable passages.`);await loadDocs();}catch(e){setNotice(e instanceof Error?e.message:"Upload failed");}finally{setBusy(false);}}
- async function ask(){if(!question.trim())return;const q=question.trim();setQuestion("");setMessages(m=>[...m,{role:"user",content:q}]);setBusy(true);try{const t=await token(),r=await fetch(`${apiUrl}/api/chat`,{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${t}`},body:JSON.stringify({question:q,documentIds:selected})});const d=await r.json();if(!r.ok)throw new Error(d.error?.message??"Chat failed");setMessages(m=>[...m,{role:"assistant",content:d.answer,citations:d.citations,insufficientEvidence:d.insufficientEvidence}]);}catch(e){setMessages(m=>[...m,{role:"assistant",content:e instanceof Error?e.message:"Request failed"}]);}finally{setBusy(false);}}
- async function removeDoc(id:string){if(!confirm("Permanently delete this document and its indexed content?"))return;setBusy(true);try{const t=await token(),r=await fetch(`${apiUrl}/api/documents/${id}`,{method:"DELETE",headers:{Authorization:`Bearer ${t}`}});if(!r.ok)throw new Error((await r.json()).error?.message??"Delete failed");await loadDocs();setNotice("Document and indexed content deleted.");}catch(e){setNotice(e instanceof Error?e.message:"Delete failed");}finally{setBusy(false);}}
- if(!user)return <main className="min-h-screen grid place-items-center p-6"><section className="w-full max-w-md rounded-3xl border border-black/10 bg-white p-8 shadow-xl"><div className="text-sm font-semibold">ViralLens</div><h1 className="mt-8 text-3xl font-semibold tracking-tight">{mode==="signin"?"Welcome back":"Create your workspace"}</h1><p className="mt-2 text-sm text-black/50">Private document intelligence with verifiable sources.</p><form className="mt-8 space-y-4" onSubmit={e=>{e.preventDefault();void authenticate();}}><label className="block text-xs font-medium">Email<input className="mt-2 w-full rounded-xl border p-3 text-sm" type="email" required value={email} onChange={e=>setEmail(e.target.value)}/></label><label className="block text-xs font-medium">Password<input className="mt-2 w-full rounded-xl border p-3 text-sm" type="password" minLength={8} required value={password} onChange={e=>setPassword(e.target.value)}/></label><button disabled={busy} className="w-full rounded-xl bg-ink p-3 text-sm font-medium text-white disabled:opacity-50">{busy?"Please wait…":mode==="signin"?"Sign in":"Create account"}</button></form><button className="mt-5 text-sm text-accent" onClick={()=>setMode(mode==="signin"?"signup":"signin")}>{mode==="signin"?"New here? Create an account":"Already registered? Sign in"}</button>{notice&&<p className="mt-4 text-sm text-rose-600">{notice}</p>}</section></main>;
- return <main className="min-h-screen"><header className="flex items-center justify-between border-b bg-white px-6 py-4"><strong>ViralLens</strong><div className="flex items-center gap-4 text-xs text-black/50">{user.email}<button className="rounded-lg border px-3 py-2" onClick={()=>void supabase?.auth.signOut()}>Sign out</button></div></header><div className="mx-auto grid max-w-7xl gap-6 p-5 lg:grid-cols-[320px_1fr]"><aside className="rounded-2xl border bg-white p-5"><div className="flex items-center justify-between"><h2 className="font-semibold">Your documents</h2><span className="text-xs text-black/40">{docs.length}</span></div><label className="mt-5 flex cursor-pointer items-center justify-center rounded-xl border-2 border-dashed p-5 text-center text-sm hover:bg-stone-50">{busy?"Working…":"＋ Upload PDF"}<input className="hidden" type="file" accept="application/pdf,.pdf" disabled={busy} onChange={e=>{void uploadFile(e.target.files?.[0]);e.currentTarget.value="";}}/></label><p className="mt-2 text-[11px] text-black/40">PDF · max 20 MB · text-based PDFs</p><div className="mt-5 space-y-2">{docs.map(d=><div key={d.id} className="flex items-center gap-2 rounded-xl border p-3"><input type="checkbox" checked={selected.includes(d.id)} onChange={e=>setSelected(s=>e.target.checked?[...s,d.id]:s.filter(x=>x!==d.id))}/><div className="min-w-0 flex-1"><p className="truncate text-xs font-medium">{d.name}</p><p className="mt-1 text-[10px] text-black/40">{d.status} · v{d.active_version??"—"}</p></div><button title="Delete document" className="text-xs text-rose-600" disabled={busy} onClick={()=>void removeDoc(d.id)}>Delete</button></div>)}{!docs.length&&<p className="py-5 text-center text-xs text-black/40">No documents yet. Upload a PDF to begin.</p>}</div></aside><section className="flex min-h-[75vh] flex-col rounded-2xl border bg-white"><div className="border-b p-5"><h1 className="text-lg font-semibold">Ask your documents</h1><p className="mt-1 text-xs text-black/45">Answers are generated only from retrieved passages in your selected files.</p></div><div className="flex-1 space-y-5 overflow-y-auto p-5">{!messages.length&&<div className="grid min-h-[45vh] place-items-center text-center"><div><div className="text-3xl">⌕</div><h2 className="mt-3 font-medium">What would you like to understand?</h2><p className="mt-2 text-sm text-black/45">Select documents and ask a question grounded in their contents.</p></div></div>}{messages.map((m,i)=><article key={i} className={m.role==="user"?"ml-auto max-w-[85%] rounded-2xl bg-ink p-4 text-sm text-white":"max-w-[90%] rounded-2xl bg-stone-50 p-4 text-sm"}><p className="whitespace-pre-wrap leading-7">{m.content}</p>{m.insufficientEvidence&&<p className="mt-3 text-xs text-amber-700">Insufficient evidence in selected sources.</p>}{m.citations&&m.citations.length>0&&<div className="mt-4 border-t pt-3"><p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-black/40">Sources</p>{m.citations.map(c=><details key={c.chunkId} className="mb-2 rounded-lg border bg-white p-3"><summary className="cursor-pointer text-xs font-medium">{c.documentName} · Page {c.page} · v{c.version}</summary><p className="mt-2 text-xs leading-5 text-black/60">{c.excerpt}</p></details>)}</div>}</article>)}</div><form className="border-t p-4" onSubmit={e=>{e.preventDefault();void ask();}}><div className="flex gap-2"><input value={question} onChange={e=>setQuestion(e.target.value)} disabled={busy||!docs.length} placeholder={docs.length?"Ask a question about your selected documents…":"Upload a document to start chatting"} className="min-w-0 flex-1 rounded-xl border px-4 py-3 text-sm outline-none focus:border-accent"/><button disabled={busy||!question.trim()||!docs.length} className="rounded-xl bg-ink px-5 text-sm text-white disabled:opacity-40">Ask</button></div></form></section></div>{notice&&<div className="fixed bottom-4 left-1/2 max-w-[90vw] -translate-x-1/2 rounded-xl bg-ink px-4 py-3 text-sm text-white shadow-xl">{notice}<button className="ml-4 text-white/60" onClick={()=>setNotice("")}>×</button></div>}</main>;
+const capabilities = [
+  { number: "01", title: "Private by design", detail: "Your workspace is isolated. Your documents are never shared with other accounts." },
+  { number: "02", title: "Answers with receipts", detail: "Every response is designed to point back to the page and passage it came from." },
+  { number: "03", title: "Versions that stay current", detail: "New uploads are indexed as versions, so stale content can be retired deliberately." }
+];
+
+export default function Home() {
+  return (
+    <main className="min-h-screen">
+      <header className="mx-auto flex max-w-7xl items-center justify-between px-6 py-7">
+        <a href="/" className="flex items-center gap-3 font-semibold tracking-tight"><span className="grid h-9 w-9 place-items-center rounded-xl bg-ink text-sm text-white">V</span> ViralLens</a>
+        <span className="rounded-full border border-black/10 bg-white/70 px-4 py-2 text-xs text-black/60">DOCUMENT INTELLIGENCE</span>
+      </header>
+      <section className="mx-auto grid max-w-7xl gap-12 px-6 pb-24 pt-16 lg:grid-cols-[1.05fr_.95fr] lg:items-center lg:pt-24">
+        <div>
+          <p className="mb-6 text-xs font-semibold uppercase tracking-[.22em] text-accent">Your documents. Clear answers.</p>
+          <h1 className="max-w-3xl text-5xl font-semibold leading-[1.04] tracking-[-.055em] sm:text-6xl lg:text-7xl">Know what’s inside <span className="text-accent">every document.</span></h1>
+          <p className="mt-7 max-w-xl text-lg leading-8 text-black/60">Ask questions across your files and get answers grounded in the original source — with the page references to verify them.</p>
+          <div className="mt-9 flex flex-wrap gap-3">
+            <a href="#workspace" className="rounded-xl bg-ink px-6 py-3.5 text-sm font-medium text-white shadow-lg shadow-black/10 transition hover:-translate-y-0.5">Explore workspace <span aria-hidden>↗</span></a>
+            <span className="flex items-center gap-2 px-3 text-sm text-black/50"><span className="h-2 w-2 rounded-full bg-emerald-500"/> Evidence-first AI</span>
+          </div>
+          <div className="mt-16 grid max-w-xl grid-cols-3 gap-5 border-t border-black/10 pt-6">
+            <div><div className="text-2xl font-semibold">01</div><div className="mt-1 text-xs text-black/45">Upload</div></div>
+            <div><div className="text-2xl font-semibold">02</div><div className="mt-1 text-xs text-black/45">Understand</div></div>
+            <div><div className="text-2xl font-semibold">03</div><div className="mt-1 text-xs text-black/45">Verify</div></div>
+          </div>
+        </div>
+        <div id="workspace" className="rounded-[2rem] border border-black/10 bg-white p-5 shadow-2xl shadow-black/[.07] sm:p-7">
+          <div className="flex items-center justify-between border-b border-black/5 pb-5">
+            <div><p className="text-sm font-semibold">Your workspace</p><p className="mt-1 text-xs text-black/40">A considered home for your knowledge</p></div>
+            <span className="rounded-full bg-violet-50 px-3 py-1.5 text-[11px] font-medium text-accent">PRIVATE</span>
+          </div>
+          <div className="mt-6 rounded-2xl border-2 border-dashed border-black/10 bg-[#fbfaf8] px-5 py-9 text-center">
+            <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-white text-xl shadow-sm">↥</div>
+            <p className="mt-4 text-sm font-semibold">Bring your documents into focus</p>
+            <p className="mt-2 text-xs text-black/45">PDF documents · Private workspace</p>
+            <p className="mt-5 inline-flex rounded-lg bg-ink px-4 py-2.5 text-xs font-medium text-white">Upload documents <span className="ml-2 opacity-60">→</span></p>
+            <p className="mt-3 text-[10px] text-black/35">Workspace interface preview — sign-in and upload API are not yet enabled.</p>
+          </div>
+          <div className="mt-5 space-y-3">
+            {["Employment agreement.pdf", "Operations handbook.pdf"].map((name, i) => <div key={name} className="flex items-center gap-3 rounded-xl border border-black/5 px-4 py-3"><span className="grid h-9 w-9 place-items-center rounded-lg bg-rose-50 text-xs text-rose-600">PDF</span><div className="min-w-0 flex-1"><p className="truncate text-xs font-medium">{name}</p><p className="mt-1 text-[10px] text-black/40">Example document · {i ? "18" : "42"} pages</p></div><span className="text-[10px] text-black/35">Preview</span></div>)}
+          </div>
+          <div className="mt-6 rounded-xl bg-[#f7f6f2] p-4"><p className="text-[10px] font-semibold uppercase tracking-widest text-black/35">Ask your documents</p><div className="mt-3 flex items-center justify-between rounded-lg border border-black/5 bg-white px-3 py-3 text-xs text-black/35">What does my agreement say about notice? <span className="text-accent">↗</span></div></div>
+        </div>
+      </section>
+      <section className="border-y border-black/5 bg-white/70">
+        <div className="mx-auto grid max-w-7xl gap-8 px-6 py-14 md:grid-cols-3">
+          {capabilities.map((item) => <article key={item.number}><p className="text-xs font-semibold text-accent">{item.number}</p><h2 className="mt-4 text-lg font-semibold tracking-tight">{item.title}</h2><p className="mt-2 max-w-xs text-sm leading-6 text-black/55">{item.detail}</p></article>)}
+        </div>
+      </section>
+      <footer className="mx-auto flex max-w-7xl flex-wrap justify-between gap-3 px-6 py-8 text-xs text-black/40"><span>ViralLens © 2026</span><span>Answers you can trace.</span></footer>
+    </main>
+  );
 }
