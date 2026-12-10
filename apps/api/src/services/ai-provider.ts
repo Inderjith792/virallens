@@ -23,7 +23,7 @@ function getConfig(): { provider: AIProvider; model: string; key: string; baseUr
     provider,
     model: process.env.AI_CHAT_MODEL?.trim() || defaults[provider],
     key: required("AI_CHAT_API_KEY"),
-    baseUrl: process.env.AI_CHAT_BASE_URL?.trim()
+    ...(process.env.AI_CHAT_BASE_URL?.trim() ? { baseUrl: process.env.AI_CHAT_BASE_URL.trim() } : {})
   };
 }
 
