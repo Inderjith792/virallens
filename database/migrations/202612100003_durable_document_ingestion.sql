@@ -132,5 +132,5 @@ revoke all on function public.claim_document_ingestion_job(text, integer) from p
 revoke all on function public.complete_document_ingestion_job(uuid, text) from public, anon, authenticated;
 revoke all on function public.fail_document_ingestion_job(uuid, text, text) from public, anon, authenticated;
 grant execute on function public.claim_document_ingestion_job(text, integer) to service_role;
-grant execute on function public.complete_document_ingestion_job(uuid) to service_role;
-grant execute on function public.fail_document_ingestion_job(uuid, text) to service_role;
+grant execute on function public.complete_document_ingestion_job(uuid, text) to service_role;
+grant execute on function public.fail_document_ingestion_job(uuid, text, text) to service_role;
