@@ -36,7 +36,7 @@ returns table(job_id uuid, document_id uuid, version_id uuid, owner_id uuid, sto
 language plpgsql
 security definer
 set search_path = public
-as $
+as $$
 declare
   expired_job record;
 begin
