@@ -8,7 +8,6 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { chatRequestSchema } from "@virallens/shared";
 import { buildEvidenceAnswer, buildSearchExpression, chunkPages, extractPdfPages } from "./services/chunk.js";
 import { synthesizeEvidence } from "./services/ai-provider.js";
-import { recognizePdfPages } from "./services/ocr.js";
 
 type UserRequest = Request & { supabase?: SupabaseClient; userId?: string };
 const bucket = process.env.SUPABASE_STORAGE_BUCKET ?? "documents";
@@ -38,27 +37,10 @@ async function auth(req: UserRequest, res: Response, next: NextFunction) {
   } catch (error) { next(error); }
 }
 
-async function readPdf(file: Express.Multer.File) {
+function validatePdf(file: Express.Multer.File) {
   if (file.buffer.subarray(0, 5).toString("ascii") !== "%PDF-") {
     throw new Error("The uploaded file is not a valid PDF. The file extension and MIME type alone are not trusted.");
   }
-  const pages = await extractPdfPages(file.buffer);
-  const pagesNeedingOcr = pages.filter((page) => !page.text.trim()).map((page) => page.page);
-  let extractionWarning: string | null = null;
-  if (pagesNeedingOcr.length && process.env.OCR_ENABLED !== "false") {
-    const recognized = await recognizePdfPages(file.buffer, pagesNeedingOcr);
-    for (const page of pages) {
-      const text = recognized.get(page.page);
-      if (text) page.text = text;
-    }
-    const unreadable = pages.filter((page) => !page.text.trim()).map((page) => page.page);
-    if (unreadable.length) extractionWarning = `No readable text could be extracted from pages: ${unreadable.join(", ")}.`;
-  } else if (pagesNeedingOcr.length) {
-    extractionWarning = `OCR is disabled. Pages requiring OCR: ${pagesNeedingOcr.join(", ")}.`;
-  }
-  const readablePages = pages.filter((page) => page.text.trim());
-  if (!readablePages.length) throw new Error("No readable text could be extracted. Enable OCR or upload a text-based PDF.");
-  return { pages: readablePages, extractionWarning };
 }
 
 export function createApp() {
@@ -85,8 +67,7 @@ export function createApp() {
     let documentId: string | undefined;
     try {
       if (!req.file) return res.status(400).json({ error: { code: "PDF_REQUIRED", message: "Choose a PDF file." } });
-      const extraction = await readPdf(req.file);
-      const pages = extraction.pages;
+      validatePdf(req.file);
       const supabase = req.supabase!;
       const owner = req.userId!;
       const name = req.file.originalname.replace(/[\\/]/g, "_").slice(0, 180);
@@ -95,26 +76,21 @@ export function createApp() {
       storageKey = `${owner}/${documentId}/v1.pdf`;
       const { error: storeError } = await supabase.storage.from(bucket).upload(storageKey, req.file.buffer, { contentType: "application/pdf", upsert: false });
       if (storeError) throw storeError;
-      const { error: docError } = await supabase.from("documents").insert({ id: documentId, owner_id: owner, name, mime_type: "application/pdf", storage_key: storageKey, status: "processing", active_version: null });
+      const { error: docError } = await supabase.from("documents").insert({
+        id: documentId, owner_id: owner, name, mime_type: "application/pdf",
+        storage_key: storageKey, status: "processing", active_version: null
+      });
       if (docError) throw docError;
       const { error: versionError } = await supabase.from("document_versions").insert({
         id: versionId, document_id: documentId, version: 1, storage_key: storageKey,
-        sha256: createHash("sha256").update(req.file.buffer).digest("hex"), status: "processing", page_count: pages.length, extraction_warning: extraction.extractionWarning
+        sha256: createHash("sha256").update(req.file.buffer).digest("hex"), status: "processing"
       });
       if (versionError) throw versionError;
-      const chunks = chunkPages(pages);
-      if (!chunks.length) throw new Error("The PDF did not contain enough text to index.");
-      const rows = chunks.map((chunk) => ({
-        document_id: documentId, version_id: versionId, owner_id: owner,
-        page_number: chunk.page, chunk_index: chunk.index, content: chunk.content
-      }));
-      const { error: chunkError } = await supabase.from("document_chunks").insert(rows);
-      if (chunkError) throw chunkError;
-      const { error: readyError } = await supabase.from("document_versions").update({ status: "ready" }).eq("id", versionId);
-      if (readyError) throw readyError;
-      const { error: activateError } = await supabase.from("documents").update({ status: "ready", active_version: 1 }).eq("id", documentId);
-      if (activateError) throw activateError;
-      res.status(201).json({ document: { id: documentId, name, status: "ready", active_version: 1 }, pages: pages.length, chunks: rows.length });
+      const { error: jobError } = await supabase.from("document_ingestion_jobs").insert({
+        owner_id: owner, document_id: documentId, version_id: versionId, storage_key: storageKey
+      });
+      if (jobError) throw jobError;
+      res.status(202).json({ document: { id: documentId, name, status: "processing", active_version: null }, status: "queued" });
     } catch (error) {
       if (storageKey && req.supabase) {
         await req.supabase.storage.from(bucket).remove([storageKey]);
@@ -144,8 +120,7 @@ export function createApp() {
     let versionId: string | undefined;
     try {
       if (!req.file) return res.status(400).json({ error: { code: "PDF_REQUIRED", message: "Choose a PDF file." } });
-      const extraction = await readPdf(req.file);
-      const pages = extraction.pages;
+      validatePdf(req.file);
       const supabase = req.supabase!;
       const owner = req.userId!;
       const id = req.params.id;
@@ -160,22 +135,14 @@ export function createApp() {
       if (storeError) throw storeError;
       const { error: insertError } = await supabase.from("document_versions").insert({
         id: versionId, document_id: id, version, storage_key: storageKey,
-        sha256: createHash("sha256").update(req.file.buffer).digest("hex"), status: "processing", page_count: pages.length, extraction_warning: extraction.extractionWarning
+        sha256: createHash("sha256").update(req.file.buffer).digest("hex"), status: "processing"
       });
       if (insertError) throw insertError;
-      const chunks = chunkPages(pages);
-      if (!chunks.length) throw new Error("The PDF did not contain enough text to index.");
-      const rows = chunks.map((chunk) => ({
-        document_id: id, version_id: versionId, owner_id: owner,
-        page_number: chunk.page, chunk_index: chunk.index, content: chunk.content
-      }));
-      const { error: chunkError } = await supabase.from("document_chunks").insert(rows);
-      if (chunkError) throw chunkError;
-      const { error: readyError } = await supabase.from("document_versions").update({ status: "ready" }).eq("id", versionId);
-      if (readyError) throw readyError;
-      const { error: activateError } = await supabase.rpc("activate_document_version", { target_document_id: id, target_version: version });
-      if (activateError) throw activateError;
-      res.status(201).json({ documentId: id, version, pages: pages.length, chunks: rows.length, status: "ready" });
+      const { error: jobError } = await supabase.from("document_ingestion_jobs").insert({
+        owner_id: owner, document_id: id, version_id: versionId, storage_key: storageKey
+      });
+      if (jobError) throw jobError;
+      res.status(202).json({ documentId: id, version, status: "queued" });
     } catch (error) {
       if (versionId && req.supabase) await req.supabase.from("document_versions").delete().eq("id", versionId);
       if (storageKey && req.supabase) await req.supabase.storage.from(bucket).remove([storageKey]);
