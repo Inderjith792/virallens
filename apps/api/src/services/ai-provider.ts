@@ -22,7 +22,7 @@ function getConfig(): { provider: AIProvider; model: string; key: string; baseUr
   return {
     provider,
     model: process.env.AI_CHAT_MODEL?.trim() || defaults[provider],
-    key: required("AI_CHAT_API_KEY"),
+    key: provider === "openai-compatible" ? (process.env.AI_CHAT_API_KEY?.trim() ?? "") : required("AI_CHAT_API_KEY"),
     ...(process.env.AI_CHAT_BASE_URL?.trim() ? { baseUrl: process.env.AI_CHAT_BASE_URL.trim() } : {})
   };
 }
@@ -61,7 +61,7 @@ export async function synthesizeEvidence(question: string, sources: Array<{ docu
     const base = config.provider === "openai-compatible"
       ? (config.baseUrl || "http://localhost:8000/v1").replace(/\/$/, "")
       : "https://api.openai.com/v1";
-    payload = await postJson(`${base}/chat/completions`, { authorization: `Bearer ${config.key}` }, {
+    payload = await postJson(`${base}/chat/completions`, config.key ? { authorization: `Bearer ${config.key}` } : {}, {
       model: config.model,
       messages: [{ role: "system", content: system }, { role: "user", content: user }],
       temperature: 0.1,
