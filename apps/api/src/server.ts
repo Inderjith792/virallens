@@ -160,6 +160,18 @@ export function createApp() {
     } catch (error) { next(error); }
   });
 
+  app.post("/api/documents/:id/versions/:version/retry", auth, async (req: UserRequest, res, next) => {
+    try {
+      const version = Number(req.params.version);
+      if (!Number.isInteger(version) || version < 1) return res.status(400).json({ error: { code: "INVALID_VERSION", message: "A valid document version is required." } });
+      const { error } = await req.supabase!.rpc("retry_document_ingestion_job", {
+        target_document_id: req.params.id, target_version: version
+      });
+      if (error) throw error;
+      res.status(202).json({ documentId: req.params.id, version, status: "queued" });
+    } catch (error) { next(error); }
+  });
+
   app.post("/api/documents/:id/versions", auth, uploadLimiter, upload.single("file"), async (req: UserRequest, res, next) => {
     let storageKey: string | undefined;
     let versionId: string | undefined;
