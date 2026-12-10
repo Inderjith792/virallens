@@ -1,16 +1,27 @@
-import pdf from "pdf-parse";
+import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 
 export type ExtractedPage = { page: number; text: string };
 export type TextChunk = { page: number; index: number; content: string };
-const PAGE_SEPARATOR = "\u001eVIRALLENS_PAGE\u001e";
 
 export async function extractPdfPages(buffer: Buffer): Promise<ExtractedPage[]> {
-  const parsed = await pdf(buffer, {
-    pagerender: async (pageData: any) => {
-      const content = await pageData.getTextContent({ normalizeWhitespace: true, disableCombineTextItems: false });
+  const document = await pdfjs.getDocument({
+    data: new Uint8Array(buffer),
+    useSystemFonts: true,
+    isEvalSupported: false
+  }).promise;
+  const pages: ExtractedPage[] = [];
+  try {
+    for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
+      const page = await document.getPage(pageNumber);
+      const content = await page.getTextContent({ normalizeWhitespace: true, disableCombineTextItems: false });
       const items = content.items
         .filter((item: any) => typeof item.str === "string" && item.str.trim())
-        .map((item: any) => ({ text: item.str.trim(), x: Number(item.transform?.[4] ?? 0), y: Number(item.transform?.[5] ?? 0), width: Number(item.width ?? 0) }))
+        .map((item: any) => ({
+          text: item.str.trim(),
+          x: Number(item.transform?.[4] ?? 0),
+          y: Number(item.transform?.[5] ?? 0),
+          width: Number(item.width ?? 0)
+        }))
         .sort((a: any, b: any) => b.y - a.y || a.x - b.x);
       const lines: Array<{ y: number; items: typeof items }> = [];
       for (const item of items) {
@@ -29,12 +40,13 @@ export async function extractPdfPages(buffer: Buffer): Promise<ExtractedPage[]> 
         }
         return output.trim();
       }).filter(Boolean).join("\n");
-      return text + PAGE_SEPARATOR;
+      pages.push({ page: pageNumber, text: text.replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim() });
+      page.cleanup();
     }
-  });
-  return parsed.text.split(PAGE_SEPARATOR)
-    .map((text: string, index: number) => ({ page: index + 1, text: text.replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim() }))
-    ;
+  } finally {
+    await document.destroy();
+  }
+  return pages;
 }
 
 export function chunkPages(pages: ExtractedPage[], maxChars = 1800, overlap = 220): TextChunk[] {
