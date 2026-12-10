@@ -58,7 +58,16 @@ export function createApp() {
         .select("id,name,mime_type,status,active_version,created_at,updated_at")
         .order("created_at", { ascending: false });
       if (error) throw error;
-      res.json({ documents: data ?? [] });
+      const { data: pendingJobs, error: jobsError } = await req.supabase!
+        .from("document_ingestion_jobs").select("document_id,version_id,status")
+        .in("status", ["queued", "processing"]);
+      if (jobsError) throw jobsError;
+      const pendingByDocument = new Map((pendingJobs ?? []).map((job: any) => [job.document_id, job]));
+      res.json({ documents: (data ?? []).map((document: any) => ({
+        ...document,
+        pendingVersion: pendingByDocument.has(document.id),
+        pendingVersionStatus: (pendingByDocument.get(document.id) as any)?.status ?? null
+      })) });
     } catch (error) { next(error); }
   });
 
