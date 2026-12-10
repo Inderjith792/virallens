@@ -154,7 +154,7 @@ export default function Home() {
       });
       setMessages((current) => [...current, {
         role: "assistant", content: data.answer, citations: data.citations,
-        insufficientEvidence: data.insufficientEvidence
+        insufficientEvidence: data.insufficientEvidence, mode: data.mode
       }]);
     } catch (error) {
       setMessages((current) => [...current, { role: "assistant", content: error instanceof Error ? error.message : "Request failed." }]);
