@@ -14,6 +14,7 @@ create table if not exists public.document_ingestion_jobs (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+create unique index if not exists document_ingestion_jobs_version_unique on public.document_ingestion_jobs(version_id);
 create index if not exists document_ingestion_jobs_claim_idx
   on public.document_ingestion_jobs(status, available_at, lease_expires_at, created_at);
 create index if not exists document_ingestion_jobs_owner_idx
