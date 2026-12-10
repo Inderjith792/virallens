@@ -19,7 +19,7 @@ ViralLens helps people find and verify information in private documents. Core se
 - Table preservation is best-effort based on text positions exposed by the PDF text layer. Complex merged cells, charts, handwriting and multi-column layouts need additional extraction and validation.
 - Core answers are evidence excerpts, not natural-language synthesis. Cross-document reasoning, summaries and interpretation are intentionally not enabled by default.
 - Ingestion runs synchronously in the API request. A durable worker queue, deletion retry/reconciliation, malware scanning, audit events, rate limits and operational monitoring are still needed before a public production launch.
-- Existing Supabase installations must apply the updated `database/schema.sql` changes before deploying this version. Editing the SQL file does not update a hosted database automatically.
+- Existing Supabase installations must apply `database/migrations/202612100001_evidence_first_search.sql` before deploying this version. Editing a SQL file does not update a hosted database automatically.
 
 ## Stack
 
@@ -31,8 +31,7 @@ ViralLens helps people find and verify information in private documents. Core se
 ## Setup
 
 1. Create a Supabase project and enable email/password authentication.
-2. Create a **private** Storage bucket named `documents`.
-3. Run `database/schema.sql` in the Supabase SQL editor for a fresh project.
+2. Run `database/schema.sql` in the Supabase SQL editor for a fresh project. It creates the private `documents` bucket and owner-scoped Storage policies.
 4. Copy `.env.example` to `.env` and configure the Supabase values.
 5. Run `npm install`, then `npm run dev`.
 
