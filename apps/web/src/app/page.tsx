@@ -6,7 +6,7 @@ import { createClient, type User } from "@supabase/supabase-js";
 type Doc = { id: string; name: string; status: string; active_version: number | null; created_at: string; pendingVersion?: boolean; pendingVersionStatus?: string | null };
 type Version = { id: string; version: number; status: string; page_count: number | null; sha256: string; extraction_warning: string | null; lastError: string | null; jobStatus: string | null; created_at: string };
 type Citation = { documentId: string; documentName: string; version: number; page: number; excerpt: string; chunkId: string };
-type Message = { role: "user" | "assistant"; content: string; citations?: Citation[]; insufficientEvidence?: boolean; mode?: "evidence" | "synthesis" };
+type Message = { role: "user" | "assistant"; content: string; citations?: Citation[]; insufficientEvidence?: boolean; mode?: "evidence" | "synthesis"; synthesisFallback?: boolean };
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
 const api = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000").replace(/\/$/, "");
@@ -154,7 +154,7 @@ export default function Home() {
       });
       setMessages((current) => [...current, {
         role: "assistant", content: data.answer, citations: data.citations,
-        insufficientEvidence: data.insufficientEvidence, mode: data.mode
+        insufficientEvidence: data.insufficientEvidence, mode: data.mode, synthesisFallback: data.synthesisFallback
       }]);
     } catch (error) {
       setMessages((current) => [...current, { role: "assistant", content: error instanceof Error ? error.message : "Request failed." }]);
@@ -290,7 +290,7 @@ export default function Home() {
             </div>}
             {messages.map((message, index) => (
               <article key={index} className={message.role === "user" ? "ml-auto max-w-[85%] rounded-2xl bg-ink p-4 text-sm text-white" : "max-w-[90%] rounded-2xl bg-stone-50 p-4 text-sm"}>
-                {message.role === "assistant" && <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-black/35">{message.mode === "synthesis" ? "AI synthesis · cited" : "Evidence extraction"}</p>}
+                {message.role === "assistant" && <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-black/35">{message.synthesisFallback ? "AI unavailable · evidence fallback" : message.mode === "synthesis" ? "AI synthesis · cited" : "Evidence extraction"}</p>}
                 <p className="whitespace-pre-wrap leading-7">{message.content}</p>
                 {message.insufficientEvidence && <p className="mt-3 text-xs text-amber-700">Insufficient evidence in selected sources.</p>}
                 {!!message.citations?.length && <div className="mt-4 border-t pt-3">
