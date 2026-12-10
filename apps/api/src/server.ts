@@ -45,7 +45,7 @@ const uploadLimiter = userRateLimit(15 * 60 * 1000, 12);
 const chatLimiter = userRateLimit(60 * 1000, 45);
 
 function validatePdf(file: Express.Multer.File) {
-  if (file.buffer.subarray(0, 5).toString("ascii") !== "%PDF-") {
+  if (!file.buffer.subarray(0, 1024).toString("latin1").includes("%PDF-")) {
     throw new Error("The uploaded file is not a valid PDF. The file extension and MIME type alone are not trusted.");
   }
 }
