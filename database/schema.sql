@@ -38,7 +38,7 @@ create table if not exists public.document_chunks (
 );
 
 create index if not exists document_chunks_search_idx
-  on public.document_chunks using gin (to_tsvector('simple', content));
+  on public.document_chunks using gin (to_tsvector('english', content));
 create index if not exists document_chunks_owner_idx
   on public.document_chunks(owner_id, document_id);
 create index if not exists document_versions_active_idx
@@ -79,7 +79,7 @@ security invoker
 set search_path = public
 as $$
   select c.id, c.document_id, d.name, v.version, c.page_number, c.content,
-         ts_rank_cd(to_tsvector('simple', c.content), websearch_to_tsquery('simple', query_text)) as rank
+         ts_rank_cd(to_tsvector('english', c.content), websearch_to_tsquery('english', query_text)) as rank
   from public.document_chunks c
   join public.documents d on d.id = c.document_id
   join public.document_versions v on v.id = c.version_id
@@ -89,7 +89,7 @@ as $$
     and v.status in ('ready','superseded')
     and d.active_version = v.version
     and (filter_document_ids is null or c.document_id = any(filter_document_ids))
-    and to_tsvector('simple', c.content) @@ websearch_to_tsquery('simple', query_text)
+    and to_tsvector('english', c.content) @@ websearch_to_tsquery('english', query_text)
   order by rank desc, c.page_number asc
   limit greatest(1, least(match_count, 30));
 $$;
