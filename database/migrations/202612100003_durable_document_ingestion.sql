@@ -64,6 +64,7 @@ begin
       (j.status = 'queued' and j.available_at <= now())
       or (j.status = 'processing' and j.lease_expires_at < now() and j.attempts < j.max_attempts)
     )
+    and pg_try_advisory_xact_lock(hashtextextended(j.document_id::text, 0))
     and not exists (
       select 1 from public.document_ingestion_jobs active
       where active.document_id = j.document_id
