@@ -54,8 +54,8 @@ begin
         and active.lease_expires_at > now()
     )
     order by j.created_at
-    for update skip locked
     limit 1
+    for update skip locked
   ), claimed as (
     update public.document_ingestion_jobs j
     set status = 'processing',
