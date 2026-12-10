@@ -36,15 +36,31 @@ returns table(job_id uuid, document_id uuid, version_id uuid, owner_id uuid, sto
 language plpgsql
 security definer
 set search_path = public
-as $$
+as $
+declare
+  expired_job record;
 begin
+  for expired_job in
+    update public.document_ingestion_jobs
+      set status = 'failed', lease_expires_at = null, locked_by = null,
+          last_error = coalesce(last_error, 'Worker lease expired after maximum attempts.'), updated_at = now()
+      where status = 'processing' and lease_expires_at < now() and attempts >= max_attempts
+      returning document_id, version_id
+  loop
+    update public.document_versions set status = 'failed'
+      where id = expired_job.version_id and status = 'processing';
+    update public.documents
+      set status = case when active_version is null then 'failed' else 'ready' end, updated_at = now()
+      where id = expired_job.document_id;
+  end loop;
+
   return query
   with candidate as (
     select j.id
     from public.document_ingestion_jobs j
     where (
       (j.status = 'queued' and j.available_at <= now())
-      or (j.status = 'processing' and j.lease_expires_at < now())
+      or (j.status = 'processing' and j.lease_expires_at < now() and j.attempts < j.max_attempts)
     )
     and not exists (
       select 1 from public.document_ingestion_jobs active
