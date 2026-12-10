@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient, type User } from "@supabase/supabase-js";
 
-type Doc = { id: string; name: string; status: string; active_version: number | null; created_at: string };
+type Doc = { id: string; name: string; status: string; active_version: number | null; created_at: string; pendingVersion?: boolean; pendingVersionStatus?: string | null };
 type Version = { id: string; version: number; status: string; page_count: number | null; sha256: string; created_at: string };
 type Citation = { documentId: string; documentName: string; version: number; page: number; excerpt: string; chunkId: string };
 type Message = { role: "user" | "assistant"; content: string; citations?: Citation[]; insufficientEvidence?: boolean };
@@ -126,8 +126,8 @@ export default function Home() {
       form.append("file", file);
       const result = await apiRequest(id ? `/api/documents/${id}/versions` : "/api/documents", { method: "POST", body: form });
       setNotice(id
-        ? `Version ${result.version} is active. ${result.pages} pages indexed.`
-        : `${result.pages} pages indexed into ${result.chunks} passages.`);
+        ? `Version ${result.version} is queued for indexing. It will become active after processing succeeds.`
+        : "Your PDF is safely uploaded and queued for indexing.");
       await loadDocs();
       if (id) await loadVersions(id);
     } catch (error) {
@@ -229,7 +229,7 @@ export default function Home() {
                   <input aria-label={`Select ${doc.name}`} type="checkbox" checked={selected.includes(doc.id)} onChange={(event) => setSelected((current) => event.target.checked ? [...current, doc.id] : current.filter((id) => id !== doc.id))} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-xs font-medium">{doc.name}</p>
-                    <p className="mt-1 text-[10px] text-black/40">{doc.status} · active v{doc.active_version ?? "—"}</p>
+                    <p className="mt-1 text-[10px] text-black/40">{doc.pendingVersion ? `Indexing v${(doc.active_version ?? 0) + 1}` : doc.status} · active v{doc.active_version ?? "—"}</p>
                   </div>
                   <button className="text-xs text-rose-600" disabled={busy} onClick={() => void remove(doc.id)}>Delete</button>
                 </div>
