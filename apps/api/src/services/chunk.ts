@@ -13,7 +13,7 @@ export async function extractPdfPages(buffer: Buffer): Promise<ExtractedPage[]> 
   try {
     for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
       const page = await document.getPage(pageNumber);
-      const content = await page.getTextContent({ normalizeWhitespace: true, disableCombineTextItems: false });
+      const content = await page.getTextContent({ disableCombineTextItems: false });
       const items = content.items
         .filter((item: any) => typeof item.str === "string" && item.str.trim())
         .map((item: any) => ({
