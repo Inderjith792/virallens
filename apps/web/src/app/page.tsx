@@ -1,22 +1,288 @@
 "use client";
-import {useEffect,useMemo,useState} from "react";
-import {createClient,type User} from "@supabase/supabase-js";
-type Doc={id:string;name:string;status:string;active_version:number|null;created_at:string};
-type Citation={documentId:string;documentName:string;version:number;page:number;excerpt:string;chunkId:string};
-type Message={role:"user"|"assistant";content:string;citations?:Citation[];insufficientEvidence?:boolean};
-const url=process.env.NEXT_PUBLIC_SUPABASE_URL??"",key=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY??"",api=(process.env.NEXT_PUBLIC_API_URL??"http://localhost:4000").replace(/\/$/,"");
-export default function Home(){
- const supabase=useMemo(()=>url&&key?createClient(url,key):null,[]);
- const[user,setUser]=useState<User|null>(null),[email,setEmail]=useState(""),[password,setPassword]=useState(""),[mode,setMode]=useState<"signin"|"signup">("signin");
- const[docs,setDocs]=useState<Doc[]>([]),[selected,setSelected]=useState<string[]>([]),[messages,setMessages]=useState<Message[]>([]),[question,setQuestion]=useState(""),[busy,setBusy]=useState(false),[notice,setNotice]=useState("");
- async function getToken(){const{data}=await supabase!.auth.getSession();return data.session?.access_token??"";}
- async function loadDocs(){const t=await getToken(),r=await fetch(`${api}/api/documents`,{headers:{Authorization:`Bearer ${t}`}}),d=await r.json();if(!r.ok)throw Error(d.error?.message??"Could not load documents");setDocs(d.documents);setSelected(d.documents.map((x:Doc)=>x.id));}
- useEffect(()=>{if(!supabase)return;supabase.auth.getSession().then(({data})=>setUser(data.session?.user??null));const{data:{subscription}}=supabase.auth.onAuthStateChange((_e,s)=>setUser(s?.user??null));return()=>subscription.unsubscribe();},[supabase]);
- useEffect(()=>{if(user)loadDocs().catch(e=>setNotice(e.message));else{setDocs([]);setMessages([]);}},[user]);
- async function auth(){if(!supabase)return setNotice("Configure the NEXT_PUBLIC Supabase environment variables.");setBusy(true);try{const r=mode==="signup"?await supabase.auth.signUp({email,password}):await supabase.auth.signInWithPassword({email,password});if(r.error)throw r.error;if(mode==="signup"&&!r.data.session)setNotice("Check your email to confirm your account, then sign in.");else setUser(r.data.user);}catch(e){setNotice(e instanceof Error?e.message:"Authentication failed");}finally{setBusy(false);}}
- async function sendFile(file:File,id?:string){if(file.type!=="application/pdf"&&!file.name.toLowerCase().endsWith(".pdf"))return setNotice("Only PDF files are accepted.");setBusy(true);setNotice(id?"Indexing replacement version…":"Uploading and indexing PDF…");try{const t=await getToken(),form=new FormData();form.append("file",file);const endpoint=id?`${api}/api/documents/${id}/versions`:`${api}/api/documents`;const r=await fetch(endpoint,{method:"POST",headers:{Authorization:`Bearer ${t}`},body:form}),d=await r.json();if(!r.ok)throw Error(d.error?.message??"PDF processing failed");setNotice(id?`Version ${d.version} is active. ${d.pages} pages indexed.`:`${d.pages} pages indexed into ${d.chunks} passages.`);await loadDocs();}catch(e){setNotice(e instanceof Error?e.message:"Upload failed");}finally{setBusy(false);}}
- async function ask(){const q=question.trim();if(!q)return;setQuestion("");setMessages(m=>[...m,{role:"user",content:q}]);setBusy(true);try{const t=await getToken(),r=await fetch(`${api}/api/chat`,{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${t}`},body:JSON.stringify({question:q,documentIds:selected})}),d=await r.json();if(!r.ok)throw Error(d.error?.message??"Chat failed");setMessages(m=>[...m,{role:"assistant",content:d.answer,citations:d.citations,insufficientEvidence:d.insufficientEvidence}]);}catch(e){setMessages(m=>[...m,{role:"assistant",content:e instanceof Error?e.message:"Request failed"}]);}finally{setBusy(false);}}
- async function remove(id:string){if(!confirm("Permanently delete this document and its versions?"))return;setBusy(true);try{const t=await getToken(),r=await fetch(`${api}/api/documents/${id}`,{method:"DELETE",headers:{Authorization:`Bearer ${t}`}});if(!r.ok)throw Error((await r.json()).error?.message??"Delete failed");await loadDocs();setNotice("Document and indexed content deleted.");}catch(e){setNotice(e instanceof Error?e.message:"Delete failed");}finally{setBusy(false);}}
- if(!user)return <main className="grid min-h-screen place-items-center p-6"><section className="w-full max-w-md rounded-3xl border bg-white p-8 shadow-xl"><div className="font-semibold">ViralLens</div><h1 className="mt-8 text-3xl font-semibold">{mode==="signin"?"Welcome back":"Create your account"}</h1><p className="mt-2 text-sm text-black/50">Private document intelligence. Evidence you can verify.</p><form className="mt-8 space-y-4" onSubmit={e=>{e.preventDefault();void auth();}}><label className="block text-xs font-medium">Email<input className="mt-2 w-full rounded-xl border p-3 text-sm" type="email" required value={email} onChange={e=>setEmail(e.target.value)}/></label><label className="block text-xs font-medium">Password<input className="mt-2 w-full rounded-xl border p-3 text-sm" type="password" minLength={8} required value={password} onChange={e=>setPassword(e.target.value)}/></label><button disabled={busy} className="w-full rounded-xl bg-ink p-3 text-sm text-white disabled:opacity-50">{busy?"Please wait…":mode==="signin"?"Sign in":"Create account"}</button></form><button className="mt-5 text-sm text-accent" onClick={()=>setMode(mode==="signin"?"signup":"signin")}>{mode==="signin"?"New here? Create an account":"Already registered? Sign in"}</button>{notice&&<p className="mt-4 text-sm text-rose-600">{notice}</p>}</section></main>;
- return <main className="min-h-screen"><header className="flex items-center justify-between border-b bg-white px-6 py-4"><strong>ViralLens</strong><div className="flex items-center gap-4 text-xs text-black/50">{user.email}<button className="rounded-lg border px-3 py-2" onClick={()=>void supabase?.auth.signOut()}>Sign out</button></div></header><div className="mx-auto grid max-w-7xl gap-6 p-5 lg:grid-cols-[320px_1fr]"><aside className="rounded-2xl border bg-white p-5"><div className="flex justify-between"><h2 className="font-semibold">Your documents</h2><span className="text-xs text-black/40">{docs.length}</span></div><label className="mt-5 flex cursor-pointer justify-center rounded-xl border-2 border-dashed p-5 text-sm hover:bg-stone-50">＋ Upload PDF<input className="hidden" type="file" accept="application/pdf,.pdf" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)void sendFile(f);e.currentTarget.value="";}}/></label><p className="mt-2 text-[11px] text-black/40">PDF · max 20 MB · searchable text required</p><div className="mt-5 space-y-2">{docs.map(d=><div key={d.id} className="rounded-xl border p-3"><div className="flex items-center gap-2"><input type="checkbox" checked={selected.includes(d.id)} onChange={e=>setSelected(s=>e.target.checked?[...s,d.id]:s.filter(x=>x!==d.id))}/><div className="min-w-0 flex-1"><p className="truncate text-xs font-medium">{d.name}</p><p className="mt-1 text-[10px] text-black/40">{d.status} · version {d.active_version??"—"}</p></div><button className="text-xs text-rose-600" disabled={busy} onClick={()=>void remove(d.id)}>Delete</button></div><label className="mt-3 inline-block cursor-pointer text-xs text-accent">Upload new version<input className="hidden" type="file" accept="application/pdf,.pdf" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)void sendFile(f,d.id);e.currentTarget.value="";}}/></label></div>)}{!docs.length&&<p className="py-5 text-center text-xs text-black/40">No documents yet. Upload a PDF to begin.</p>}</div></aside><section className="flex min-h-[75vh] flex-col rounded-2xl border bg-white"><div className="border-b p-5"><h1 className="font-semibold">Ask your documents</h1><p className="mt-1 text-xs text-black/45">Answers are grounded in passages from the documents you select.</p></div><div className="flex-1 space-y-5 overflow-y-auto p-5">{!messages.length&&<div className="grid min-h-[45vh] place-items-center text-center"><div><div className="text-3xl">⌕</div><h2 className="mt-3 font-medium">What would you like to understand?</h2><p className="mt-2 text-sm text-black/45">Select documents and ask a question about their contents.</p></div></div>}{messages.map((m,i)=><article key={i} className={m.role==="user"?"ml-auto max-w-[85%] rounded-2xl bg-ink p-4 text-sm text-white":"max-w-[90%] rounded-2xl bg-stone-50 p-4 text-sm"}><p className="whitespace-pre-wrap leading-7">{m.content}</p>{m.insufficientEvidence&&<p className="mt-3 text-xs text-amber-700">Insufficient evidence in selected sources.</p>}{!!m.citations?.length&&<div className="mt-4 border-t pt-3"><p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-black/40">Sources</p>{m.citations.map(c=><details key={c.chunkId} className="mb-2 rounded-lg border bg-white p-3"><summary className="cursor-pointer text-xs font-medium">{c.documentName} · Page {c.page} · v{c.version}</summary><p className="mt-2 text-xs leading-5 text-black/60">{c.excerpt}</p></details>)}</div>}</article>)}</div><form className="border-t p-4" onSubmit={e=>{e.preventDefault();void ask();}}><div className="flex gap-2"><input value={question} onChange={e=>setQuestion(e.target.value)} disabled={busy||!docs.length} placeholder={docs.length?"Ask a question about your selected documents…":"Upload a document to start"} className="min-w-0 flex-1 rounded-xl border px-4 py-3 text-sm"/><button disabled={busy||!question.trim()||!docs.length} className="rounded-xl bg-ink px-5 text-sm text-white disabled:opacity-40">Ask</button></div></form></section></div>{notice&&<div className="fixed bottom-4 left-1/2 max-w-[90vw] -translate-x-1/2 rounded-xl bg-ink px-4 py-3 text-sm text-white shadow-xl">{notice}<button className="ml-4 text-white/60" onClick={()=>setNotice("")}>×</button></div>}</main>;
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { createClient, type User } from "@supabase/supabase-js";
+
+type Doc = { id: string; name: string; status: string; active_version: number | null; created_at: string };
+type Version = { id: string; version: number; status: string; page_count: number | null; sha256: string; created_at: string };
+type Citation = { documentId: string; documentName: string; version: number; page: number; excerpt: string; chunkId: string };
+type Message = { role: "user" | "assistant"; content: string; citations?: Citation[]; insufficientEvidence?: boolean };
+const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
+const api = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000").replace(/\/$/, "");
+
+export default function Home() {
+  const supabase = useMemo(() => url && key ? createClient(url, key) : null, []);
+  const [user, setUser] = useState<User | null>(null);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [docs, setDocs] = useState<Doc[]>([]);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [versions, setVersions] = useState<Record<string, Version[]>>({});
+  const [expandedVersions, setExpandedVersions] = useState<string | null>(null);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [question, setQuestion] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+
+  const getToken = useCallback(async () => {
+    if (!supabase) throw new Error("Supabase is not configured.");
+    const { data, error } = await supabase.auth.getSession();
+    if (error) throw error;
+    if (!data.session?.access_token) throw new Error("Your session expired. Please sign in again.");
+    return data.session.access_token;
+  }, [supabase]);
+
+  const apiRequest = useCallback(async (path: string, init: RequestInit = {}) => {
+    const token = await getToken();
+    const response = await fetch(`${api}${path}`, {
+      ...init,
+      headers: { Authorization: `Bearer ${token}`, ...(init.headers ?? {}) }
+    });
+    if (response.status === 204) return null;
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.error?.message ?? "The request could not be completed.");
+    return payload;
+  }, [getToken]);
+
+  const loadDocs = useCallback(async () => {
+    const data = await apiRequest("/api/documents");
+    const nextDocs = (data?.documents ?? []) as Doc[];
+    setDocs(nextDocs);
+    setSelected((current) => current.filter((id) => nextDocs.some((doc) => doc.id === id)));
+    setVersions((current) => Object.fromEntries(Object.entries(current).filter(([id]) => nextDocs.some((doc) => doc.id === id))));
+  }, [apiRequest]);
+
+  const loadVersions = useCallback(async (id: string) => {
+    try {
+      const data = await apiRequest(`/api/documents/${id}/versions`);
+      setVersions((current) => ({ ...current, [id]: data?.versions ?? [] }));
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not load version history.");
+    }
+  }, [apiRequest]);
+
+  useEffect(() => {
+    if (!supabase) return;
+    supabase.auth.getSession().then(({ data }) => setUser(data.session?.user ?? null));
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => setUser(session?.user ?? null));
+    return () => subscription.unsubscribe();
+  }, [supabase]);
+
+  useEffect(() => {
+    if (user) void loadDocs().catch((error) => setNotice(error instanceof Error ? error.message : "Could not load documents."));
+    else {
+      setDocs([]);
+      setSelected([]);
+      setVersions({});
+      setMessages([]);
+    }
+  }, [user, loadDocs]);
+
+  async function auth() {
+    if (!supabase) return setNotice("Configure the NEXT_PUBLIC Supabase environment variables.");
+    setBusy(true);
+    try {
+      const result = mode === "signup"
+        ? await supabase.auth.signUp({ email, password })
+        : await supabase.auth.signInWithPassword({ email, password });
+      if (result.error) throw result.error;
+      if (mode === "signup" && !result.data.session) setNotice("Check your email to confirm your account, then sign in.");
+      else setUser(result.data.user);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Authentication failed.");
+    } finally { setBusy(false); }
+  }
+
+  async function sendFile(file: File, id?: string) {
+    if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
+      setNotice("Only PDF files are accepted.");
+      return;
+    }
+    if (file.size > 25 * 1024 * 1024) {
+      setNotice("This PDF is larger than the 25 MB upload limit.");
+      return;
+    }
+    setBusy(true);
+    setNotice(id ? "Indexing replacement version…" : "Uploading and indexing PDF…");
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const result = await apiRequest(id ? `/api/documents/${id}/versions` : "/api/documents", { method: "POST", body: form });
+      setNotice(id
+        ? `Version ${result.version} is active. ${result.pages} pages indexed.`
+        : `${result.pages} pages indexed into ${result.chunks} passages.`);
+      await loadDocs();
+      if (id) await loadVersions(id);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "PDF processing failed.");
+    } finally { setBusy(false); }
+  }
+
+  async function ask() {
+    const value = question.trim();
+    if (!value || busy) return;
+    if (!selected.length) {
+      setNotice("Select at least one document before asking a question.");
+      return;
+    }
+    setQuestion("");
+    setMessages((current) => [...current, { role: "user", content: value }]);
+    setBusy(true);
+    try {
+      const data = await apiRequest("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question: value, documentIds: selected })
+      });
+      setMessages((current) => [...current, {
+        role: "assistant", content: data.answer, citations: data.citations,
+        insufficientEvidence: data.insufficientEvidence
+      }]);
+    } catch (error) {
+      setMessages((current) => [...current, { role: "assistant", content: error instanceof Error ? error.message : "Request failed." }]);
+    } finally { setBusy(false); }
+  }
+
+  async function remove(id: string) {
+    if (!window.confirm("Permanently delete this document and every stored version?")) return;
+    setBusy(true);
+    try {
+      await apiRequest(`/api/documents/${id}`, { method: "DELETE" });
+      await loadDocs();
+      setNotice("Document and indexed content deleted.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Delete failed.");
+    } finally { setBusy(false); }
+  }
+
+  if (!user) return (
+    <main className="grid min-h-screen place-items-center p-6">
+      <section className="w-full max-w-md rounded-3xl border bg-white p-8 shadow-xl">
+        <div className="font-semibold">ViralLens</div>
+        <h1 className="mt-8 text-3xl font-semibold">{mode === "signin" ? "Welcome back" : "Create your account"}</h1>
+        <p className="mt-2 text-sm text-black/50">Private document intelligence. Evidence you can verify.</p>
+        <form className="mt-8 space-y-4" onSubmit={(event) => { event.preventDefault(); void auth(); }}>
+          <label className="block text-xs font-medium">Email
+            <input className="mt-2 w-full rounded-xl border p-3 text-sm" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} />
+          </label>
+          <label className="block text-xs font-medium">Password
+            <input className="mt-2 w-full rounded-xl border p-3 text-sm" type="password" autoComplete={mode === "signin" ? "current-password" : "new-password"} minLength={8} required value={password} onChange={(event) => setPassword(event.target.value)} />
+          </label>
+          <button disabled={busy} className="w-full rounded-xl bg-ink p-3 text-sm text-white disabled:opacity-50">{busy ? "Please wait…" : mode === "signin" ? "Sign in" : "Create account"}</button>
+        </form>
+        <button className="mt-5 text-sm text-accent" onClick={() => setMode(mode === "signin" ? "signup" : "signin")}>{mode === "signin" ? "New here? Create an account" : "Already registered? Sign in"}</button>
+        {notice && <p role="status" className="mt-4 text-sm text-rose-600">{notice}</p>}
+      </section>
+    </main>
+  );
+
+  return (
+    <main className="min-h-screen">
+      <header className="flex items-center justify-between border-b bg-white px-6 py-4">
+        <strong>ViralLens</strong>
+        <div className="flex items-center gap-4 text-xs text-black/50">
+          <span>{user.email}</span>
+          <button className="rounded-lg border px-3 py-2" onClick={() => void supabase?.auth.signOut()}>Sign out</button>
+        </div>
+      </header>
+      <div className="mx-auto grid max-w-7xl gap-6 p-5 lg:grid-cols-[340px_1fr]">
+        <aside className="rounded-2xl border bg-white p-5">
+          <div className="flex items-center justify-between">
+            <h2 className="font-semibold">Your documents</h2>
+            <span className="text-xs text-black/40">{docs.length}</span>
+          </div>
+          <label className="mt-5 flex cursor-pointer justify-center rounded-xl border-2 border-dashed p-5 text-sm hover:bg-stone-50">
+            ＋ Upload PDF
+            <input className="hidden" type="file" accept="application/pdf,.pdf" disabled={busy} onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) void sendFile(file);
+              event.currentTarget.value = "";
+            }} />
+          </label>
+          <p className="mt-2 text-[11px] text-black/40">PDF · max 25 MB · searchable text required</p>
+          <div className="mt-4 flex gap-3 text-xs">
+            <button className="text-accent" onClick={() => setSelected(docs.map((doc) => doc.id))}>Select all</button>
+            <button className="text-accent" onClick={() => setSelected([])}>Clear selection</button>
+            <button className="ml-auto text-black/50" onClick={() => void loadDocs()}>Refresh</button>
+          </div>
+          <div className="mt-4 space-y-2">
+            {docs.map((doc) => (
+              <div key={doc.id} className="rounded-xl border p-3">
+                <div className="flex items-center gap-2">
+                  <input aria-label={`Select ${doc.name}`} type="checkbox" checked={selected.includes(doc.id)} onChange={(event) => setSelected((current) => event.target.checked ? [...current, doc.id] : current.filter((id) => id !== doc.id))} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs font-medium">{doc.name}</p>
+                    <p className="mt-1 text-[10px] text-black/40">{doc.status} · active v{doc.active_version ?? "—"}</p>
+                  </div>
+                  <button className="text-xs text-rose-600" disabled={busy} onClick={() => void remove(doc.id)}>Delete</button>
+                </div>
+                <div className="mt-3 flex items-center gap-4 text-xs">
+                  <label className="cursor-pointer text-accent">Upload new version
+                    <input className="hidden" type="file" accept="application/pdf,.pdf" disabled={busy} onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      if (file) void sendFile(file, doc.id);
+                      event.currentTarget.value = "";
+                    }} />
+                  </label>
+                  <button className="text-black/50" onClick={() => {
+                    const next = expandedVersions === doc.id ? null : doc.id;
+                    setExpandedVersions(next);
+                    if (next && !versions[doc.id]) void loadVersions(doc.id);
+                  }}>{expandedVersions === doc.id ? "Hide history" : "Version history"}</button>
+                </div>
+                {expandedVersions === doc.id && (
+                  <div className="mt-3 border-t pt-3">
+                    {(versions[doc.id] ?? []).length ? versions[doc.id].map((version) => (
+                      <div key={version.id} className="flex justify-between py-2 text-[11px]">
+                        <span>Version {version.version} · {version.page_count ?? "?"} pages</span>
+                        <span className={version.version === doc.active_version ? "font-semibold text-emerald-700" : "text-black/45"}>{version.version === doc.active_version ? "Active" : version.status}</span>
+                      </div>
+                    )) : <p className="text-[11px] text-black/40">No version history available.</p>}
+                  </div>
+                )}
+              </div>
+            ))}
+            {!docs.length && <p className="py-5 text-center text-xs text-black/40">No documents yet. Upload a PDF to begin.</p>}
+          </div>
+        </aside>
+        <section className="flex min-h-[75vh] flex-col rounded-2xl border bg-white">
+          <div className="border-b p-5">
+            <h1 className="font-semibold">Ask your documents</h1>
+            <p className="mt-1 text-xs text-black/45">Answers quote matching passages from the selected active document versions.</p>
+          </div>
+          <div className="flex-1 space-y-5 overflow-y-auto p-5">
+            {!messages.length && <div className="grid min-h-[45vh] place-items-center text-center">
+              <div><div className="text-3xl">⌕</div><h2 className="mt-3 font-medium">What would you like to understand?</h2><p className="mt-2 text-sm text-black/45">Select documents and ask a question about their contents.</p></div>
+            </div>}
+            {messages.map((message, index) => (
+              <article key={index} className={message.role === "user" ? "ml-auto max-w-[85%] rounded-2xl bg-ink p-4 text-sm text-white" : "max-w-[90%] rounded-2xl bg-stone-50 p-4 text-sm"}>
+                <p className="whitespace-pre-wrap leading-7">{message.content}</p>
+                {message.insufficientEvidence && <p className="mt-3 text-xs text-amber-700">Insufficient evidence in selected sources.</p>}
+                {!!message.citations?.length && <div className="mt-4 border-t pt-3">
+                  <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-black/40">Sources</p>
+                  {message.citations.map((citation) => (
+                    <details key={citation.chunkId} className="mb-2 rounded-lg border bg-white p-3">
+                      <summary className="cursor-pointer text-xs font-medium">{citation.documentName} · Page {citation.page} · v{citation.version}</summary>
+                      <p className="mt-2 text-xs leading-5 text-black/60">{citation.excerpt}</p>
+                    </details>
+                  ))}
+                </div>}
+              </article>
+            ))}
+          </div>
+          <form className="border-t p-4" onSubmit={(event) => { event.preventDefault(); void ask(); }}>
+            <div className="flex gap-2">
+              <input value={question} onChange={(event) => setQuestion(event.target.value)} disabled={busy || !docs.length} placeholder={docs.length ? "Ask a question about your selected documents…" : "Upload a document to start"} className="min-w-0 flex-1 rounded-xl border px-4 py-3 text-sm" />
+              <button disabled={busy || !question.trim() || !selected.length} className="rounded-xl bg-ink px-5 text-sm text-white disabled:opacity-40">{busy ? "Working…" : "Ask"}</button>
+            </div>
+          </form>
+        </section>
+      </div>
+      {notice && <div role="status" className="fixed bottom-4 left-1/2 max-w-[90vw] -translate-x-1/2 rounded-xl bg-ink px-4 py-3 text-sm text-white shadow-xl">
+        {notice}<button className="ml-4 text-white/60" onClick={() => setNotice("")}>×</button>
+      </div>}
+    </main>
+  );
 }
