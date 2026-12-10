@@ -8,7 +8,8 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "tsc --noEmit -p tsconfig.json",
-    "test": "tsx --test src/services/chunk.test.ts"
+    "test": "tsx --test src/services/chunk.test.ts",
+    "worker": "node dist/worker.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",
