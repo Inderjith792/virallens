@@ -7,8 +7,8 @@ async function callModel(model:string,method:"embedContent"|"generateContent",bo
  if(!response.ok)throw new Error(`AI provider error (${response.status}): ${(await response.text()).slice(0,250)}`);
  return response.json() as Promise<any>;
 }
-export async function embedText(text:string):Promise<number[]>{
- const data=await callModel(embeddingModel,"embedContent",{model:`models/${embeddingModel}`,content:{parts:[{text}]},taskType:"RETRIEVAL_DOCUMENT",outputDimensionality:768});
+export async function embedText(text:string,taskType:"RETRIEVAL_DOCUMENT"|"RETRIEVAL_QUERY"="RETRIEVAL_DOCUMENT"):Promise<number[]>{
+ const data=await callModel(embeddingModel,"embedContent",{model:`models/${embeddingModel}`,content:{parts:[{text}]},taskType,outputDimensionality:768});
  const values=data.embedding?.values;if(!Array.isArray(values)||values.length!==768)throw new Error("Embedding provider returned an unexpected vector size (expected 768)");return values;
 }
 export async function answerFromEvidence(question:string,evidence:Array<{content:string;page_number:number;document_name:string;chunk_id:string;document_id:string;version:number}>){

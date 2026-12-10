@@ -18,3 +18,17 @@ language sql stable security invoker set search_path=public as $$
  and (filter_document_ids is null or c.document_id=any(filter_document_ids))
  order by c.embedding <=> query_embedding limit least(match_count,20);
 $$;
+
+create or replace function public.activate_document_version(target_document_id uuid,target_version integer)
+returns void language plpgsql security invoker set search_path=public as $$
+begin
+ if not exists(select 1 from public.documents where id=target_document_id and owner_id=auth.uid()) then
+  raise exception 'Document not found or access denied';
+ end if;
+ if not exists(select 1 from public.document_versions where document_id=target_document_id and version=target_version and status='ready') then
+  raise exception 'Target version is not ready';
+ end if;
+ update public.document_versions set status='superseded' where document_id=target_document_id and version<>target_version and status='ready';
+ update public.documents set active_version=target_version,status='ready',updated_at=now() where id=target_document_id and owner_id=auth.uid();
+end;
+$$;

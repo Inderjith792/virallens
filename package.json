@@ -1,1 +1,17 @@
-{"name":"virallens","private":true,"version":"0.1.0","workspaces":["apps/*","packages/*"],"scripts":{"dev":"npm run build --workspace @virallens/shared && concurrently \"npm:dev --workspace @virallens/api\" \"npm:dev --workspace @virallens/web\"","build":"npm run build --workspace @virallens/shared && npm run build --workspace @virallens/api && npm run build --workspace @virallens/web","lint":"npm run lint --workspaces --if-present","typecheck":"npm run typecheck --workspaces --if-present","test":"npm run test --workspaces --if-present"},"devDependencies":{"concurrently":"^9.1.2","typescript":"^5.7.3"}}
+{
+  "name": "virallens",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev": "concurrently \"npm:dev --workspace @virallens/api\" \"npm:dev --workspace @virallens/web\"",
+    "build": "npm run build --workspace @virallens/shared && npm run build --workspace @virallens/api && npm run build --workspace @virallens/web",
+    "lint": "npm run lint --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.7.3"
+  }
+}
