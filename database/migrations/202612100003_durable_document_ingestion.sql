@@ -28,7 +28,7 @@ create policy "owners enqueue own ingestion jobs" on public.document_ingestion_j
   for insert to authenticated with check (
     owner_id = auth.uid()
     and exists (select 1 from public.documents d where d.id = document_id and d.owner_id = auth.uid())
-    and exists (select 1 from public.document_versions v where v.id = version_id and v.document_id = document_ingestion_jobs.document_id)
+    and exists (select 1 from public.document_versions v where v.id = version_id and v.document_id = document_ingestion_jobs.document_id and v.storage_key = document_ingestion_jobs.storage_key)
     and (storage.foldername(storage_key))[1] = auth.uid()::text
   );
 
