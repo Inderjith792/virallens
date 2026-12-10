@@ -7,6 +7,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { chatRequestSchema } from "@virallens/shared";
 import { buildEvidenceAnswer, buildSearchExpression, chunkPages, extractPdfPages } from "./services/chunk.js";
+import { synthesizeEvidence } from "./services/ai-provider.js";
 
 type UserRequest = Request & { supabase?: SupabaseClient; userId?: string };
 const bucket = process.env.SUPABASE_STORAGE_BUCKET ?? "documents";
@@ -184,7 +185,35 @@ export function createApp() {
         content: row.content, page_number: row.page_number, document_name: row.document_name,
         chunk_id: row.chunk_id, document_id: row.document_id, version: row.version, rank: row.rank
       }));
-      res.json(buildEvidenceAnswer(parsed.data.question, passages));
+      const evidenceAnswer = buildEvidenceAnswer(parsed.data.question, passages);
+      if (parsed.data.mode !== "synthesis" || evidenceAnswer.insufficientEvidence || process.env.AI_SYNTHESIS_ENABLED !== "true") {
+        return res.json({ ...evidenceAnswer, mode: "evidence" });
+      }
+      const sourceLimit = passages.slice(0, 8);
+      const generated = await synthesizeEvidence(parsed.data.question, sourceLimit.map((passage: any) => ({
+        documentName: passage.document_name, page: passage.page_number, version: passage.version,
+        excerpt: passage.content.slice(0, 2200)
+      })));
+      const usedSourceNumbers = [...new Set([...generated.text.matchAll(/\\[(\\d+)\\]/g)].map((match) => Number(match[1])))];
+      const validSourceNumbers = usedSourceNumbers.filter((number) => Number.isInteger(number) && number >= 1 && number <= sourceLimit.length);
+      if (!generated.text || !validSourceNumbers.length) {
+        return res.json({ ...evidenceAnswer, mode: "evidence", synthesisFallback: true });
+      }
+      const citations = validSourceNumbers.map((number) => {
+        const passage = sourceLimit[number - 1];
+        return {
+          documentId: passage.document_id, documentName: passage.document_name, version: passage.version,
+          page: passage.page_number, excerpt: passage.content.slice(0, 1200), chunkId: passage.chunk_id
+        };
+      });
+      const { error: usageError } = await req.supabase!.from("ai_usage_events").insert({
+        owner_id: req.userId, provider: generated.provider, model: generated.model,
+        prompt_tokens: generated.usage.promptTokens ?? null,
+        completion_tokens: generated.usage.completionTokens ?? null,
+        total_tokens: generated.usage.totalTokens ?? null
+      });
+      if (usageError) console.error("Could not record AI usage event", usageError);
+      res.json({ answer: generated.text, citations, insufficientEvidence: false, mode: "synthesis", provider: generated.provider, model: generated.model });
     } catch (error) { next(error); }
   });
 
