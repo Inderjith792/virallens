@@ -58,7 +58,7 @@ async function processJob(job: IngestionJob) {
     .eq("id", job.version_id);
   if (metadataError) throw metadataError;
 
-  const { error: completeError } = await supabase.rpc("complete_document_ingestion_job", { target_job_id: job.job_id });
+  const { error: completeError } = await supabase.rpc("complete_document_ingestion_job", { target_job_id: job.job_id, target_worker_id: workerId });
   if (completeError) throw completeError;
   console.log(JSON.stringify({ event: "ingestion_completed", jobId: job.job_id, documentId: job.document_id, versionId: job.version_id, pages: readablePages.length, chunks: rows.length }));
 }
@@ -74,7 +74,7 @@ async function pollOnce() {
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown ingestion failure";
     console.error(JSON.stringify({ event: "ingestion_failed", jobId: job.job_id, attempt: job.attempt, message }));
-    const { error: failError } = await supabase.rpc("fail_document_ingestion_job", { target_job_id: job.job_id, error_message: message });
+    const { error: failError } = await supabase.rpc("fail_document_ingestion_job", { target_job_id: job.job_id, target_worker_id: workerId, error_message: message });
     if (failError) throw failError;
   }
   return true;
