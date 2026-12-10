@@ -24,7 +24,7 @@ async function processJob(job: IngestionJob) {
   const { data: file, error: downloadError } = await supabase.storage.from(bucket).download(job.storage_key);
   if (downloadError || !file) throw downloadError ?? new Error("Could not download source PDF from private storage.");
   const buffer = Buffer.from(await file.arrayBuffer());
-  if (buffer.subarray(0, 5).toString("ascii") !== "%PDF-") throw new Error("Stored object failed PDF signature validation.");
+  if (!buffer.subarray(0, 1024).toString("latin1").includes("%PDF-")) throw new Error("Stored object failed PDF signature validation.");
 
   const pages = await extractPdfPages(buffer);
   const needingOcr = pages.filter((page) => !page.text.trim()).map((page) => page.page);
