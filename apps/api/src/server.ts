@@ -122,6 +122,21 @@ export function createApp() {
     }
   });
 
+  app.get("/api/documents/:id/download", auth, async (req: UserRequest, res, next) => {
+    try {
+      const { data: document, error: documentError } = await req.supabase!
+        .from("documents").select("id,active_version").eq("id", req.params.id).single();
+      if (documentError || !document) return res.status(404).json({ error: { code: "NOT_FOUND", message: "Document not found." } });
+      if (!document.active_version) return res.status(409).json({ error: { code: "NOT_READY", message: "The first document version is still processing." } });
+      const { data: version, error: versionError } = await req.supabase!
+        .from("document_versions").select("storage_key").eq("document_id", document.id).eq("version", document.active_version).single();
+      if (versionError || !version) throw versionError ?? new Error("Active document version not found.");
+      const { data: signed, error: signedError } = await req.supabase!.storage.from(bucket).createSignedUrl(version.storage_key, 60);
+      if (signedError) throw signedError;
+      res.json({ signedUrl: signed.signedUrl, expiresIn: 60 });
+    } catch (error) { next(error); }
+  });
+
   app.get("/api/documents/:id/versions", auth, async (req: UserRequest, res, next) => {
     try {
       const { data: document, error: documentError } = await req.supabase!
