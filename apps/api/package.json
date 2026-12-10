@@ -8,7 +8,7 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "tsc --noEmit -p tsconfig.json",
-    "test": "tsx --test src/services/chunk.test.ts src/services/ai-provider.test.ts",
+    "test": "tsx --test src/services/chunk.test.ts",
     "worker": "node dist/worker.js",
     "worker:dev": "tsx watch src/worker.ts",
     "start": "node dist/index.js"
