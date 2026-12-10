@@ -161,6 +161,19 @@ export default function Home() {
     } finally { setBusy(false); }
   }
 
+  async function downloadActive(id: string) {
+    try {
+      const data = await apiRequest(`/api/documents/${id}/download`);
+      const anchor = window.document.createElement("a");
+      anchor.href = data.signedUrl;
+      anchor.target = "_blank";
+      anchor.rel = "noopener noreferrer";
+      anchor.click();
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Download failed.");
+    }
+  }
+
   async function remove(id: string) {
     if (!window.confirm("Permanently delete this document and every stored version?")) return;
     setBusy(true);
@@ -232,6 +245,7 @@ export default function Home() {
                     <p className="truncate text-xs font-medium">{doc.name}</p>
                     <p className="mt-1 text-[10px] text-black/40">{doc.pendingVersion ? `Indexing v${(doc.active_version ?? 0) + 1}` : doc.status} · active v{doc.active_version ?? "—"}</p>
                   </div>
+                  <button className="text-xs text-accent" disabled={busy || !doc.active_version} onClick={() => void downloadActive(doc.id)}>Download</button>
                   <button className="text-xs text-rose-600" disabled={busy} onClick={() => void remove(doc.id)}>Delete</button>
                 </div>
                 <div className="mt-3 flex items-center gap-4 text-xs">
