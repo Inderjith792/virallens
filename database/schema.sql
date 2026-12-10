@@ -231,7 +231,7 @@ begin
 end;
 $$;
 
-create or replace function public.complete_document_ingestion_job(target_job_id uuid)
+create or replace function public.complete_document_ingestion_job(target_job_id uuid, target_worker_id text)
 returns void
 language plpgsql
 security definer
@@ -242,7 +242,7 @@ declare
   target_version integer;
 begin
   select * into job from public.document_ingestion_jobs where id = target_job_id for update;
-  if not found or job.status <> 'processing' then raise exception 'Ingestion job is not leased'; end if;
+  if not found or job.status <> 'processing' or job.locked_by <> target_worker_id then raise exception 'Ingestion job lease is no longer owned by this worker'; end if;
   select version into target_version from public.document_versions where id = job.version_id and document_id = job.document_id;
   if target_version is null then raise exception 'Document version not found'; end if;
   update public.document_versions set status = 'superseded'
@@ -258,7 +258,7 @@ begin
 end;
 $$;
 
-create or replace function public.fail_document_ingestion_job(target_job_id uuid, error_message text)
+create or replace function public.fail_document_ingestion_job(target_job_id uuid, target_worker_id text, error_message text)
 returns void
 language plpgsql
 security definer
@@ -267,7 +267,7 @@ as $$
 declare job public.document_ingestion_jobs%rowtype;
 begin
   select * into job from public.document_ingestion_jobs where id = target_job_id for update;
-  if not found or job.status <> 'processing' then return; end if;
+  if not found or job.status <> 'processing' or job.locked_by <> target_worker_id then return; end if;
   if job.attempts < job.max_attempts then
     update public.document_ingestion_jobs
       set status = 'queued',
@@ -288,8 +288,8 @@ end;
 $$;
 
 revoke all on function public.claim_document_ingestion_job(text, integer) from public, anon, authenticated;
-revoke all on function public.complete_document_ingestion_job(uuid) from public, anon, authenticated;
-revoke all on function public.fail_document_ingestion_job(uuid, text) from public, anon, authenticated;
+revoke all on function public.complete_document_ingestion_job(uuid, text) from public, anon, authenticated;
+revoke all on function public.fail_document_ingestion_job(uuid, text, text) from public, anon, authenticated;
 grant execute on function public.claim_document_ingestion_job(text, integer) to service_role;
 grant execute on function public.complete_document_ingestion_job(uuid) to service_role;
 grant execute on function public.fail_document_ingestion_job(uuid, text) to service_role;
