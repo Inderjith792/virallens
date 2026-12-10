@@ -16,7 +16,6 @@ export type SourceCitation = z.infer<typeof sourceCitationSchema>;
 export const chatRequestSchema = z.object({
   question: z.string().trim().min(2).max(4000),
   documentIds: z.array(z.string().uuid()).max(100).optional(),
-  mode: z.enum(["evidence", "synthesis"]).default("evidence")
 });
 export type ChatRequest = z.infer<typeof chatRequestSchema>;
 
