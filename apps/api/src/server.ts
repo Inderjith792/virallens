@@ -85,7 +85,8 @@ export function createApp() {
     let documentId: string | undefined;
     try {
       if (!req.file) return res.status(400).json({ error: { code: "PDF_REQUIRED", message: "Choose a PDF file." } });
-      const extraction = await readPdf(req.file);\n      const pages = extraction.pages;
+      const extraction = await readPdf(req.file);
+      const pages = extraction.pages;
       const supabase = req.supabase!;
       const owner = req.userId!;
       const name = req.file.originalname.replace(/[\\/]/g, "_").slice(0, 180);
@@ -143,7 +144,8 @@ export function createApp() {
     let versionId: string | undefined;
     try {
       if (!req.file) return res.status(400).json({ error: { code: "PDF_REQUIRED", message: "Choose a PDF file." } });
-      const pages = await readPdf(req.file);
+      const extraction = await readPdf(req.file);
+      const pages = extraction.pages;
       const supabase = req.supabase!;
       const owner = req.userId!;
       const id = req.params.id;
