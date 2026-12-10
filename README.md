@@ -14,7 +14,7 @@ ViralLens helps people find and verify information in private documents. Core se
 - Optional provider-independent AI synthesis through OpenAI, Anthropic, Gemini or an OpenAI-compatible endpoint. Platform-owned credentials stay server-side; end users do not need provider keys.
 - Owner-scoped AI token usage metering when synthesis is enabled.
 - The answer engine abstains when retrieved evidence does not sufficiently match the question.
-- Authenticated version history, pending-processing status and automatic workspace refresh.
+- Authenticated version history, pending-processing status, automatic workspace refresh and owner-triggered retry for permanently failed ingestion.
 
 ## Operating requirements and limitations
 
