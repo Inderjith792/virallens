@@ -48,3 +48,6 @@ jobs:
           CREATE FUNCTION storage.foldername(object_name text) RETURNS text[] LANGUAGE sql IMMUTABLE AS $$ SELECT string_to_array(object_name, '/') $$;
           SQL
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/schema.sql
+          for migration in database/migrations/*.sql; do
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
+          done
