@@ -220,10 +220,16 @@ export function createApp() {
         return res.json({ ...evidenceAnswer, mode: "evidence" });
       }
       const sourceLimit = passages.slice(0, 8);
-      const generated = await synthesizeEvidence(parsed.data.question, sourceLimit.map((passage: any) => ({
-        documentName: passage.document_name, page: passage.page_number, version: passage.version,
-        excerpt: passage.content.slice(0, 2200)
-      })));
+      let generated: Awaited<ReturnType<typeof synthesizeEvidence>>;
+      try {
+        generated = await synthesizeEvidence(parsed.data.question, sourceLimit.map((passage: any) => ({
+          documentName: passage.document_name, page: passage.page_number, version: passage.version,
+          excerpt: passage.content.slice(0, 2200)
+        })));
+      } catch (error) {
+        console.error("AI synthesis unavailable; returning evidence-only answer.", error);
+        return res.json({ ...evidenceAnswer, mode: "evidence", synthesisFallback: true });
+      }
       const usedSourceNumbers = [...new Set([...generated.text.matchAll(/\\[(\\d+)\\]/g)].map((match) => Number(match[1])))];
       const hasInvalidSourceNumber = usedSourceNumbers.some((number) => !Number.isInteger(number) || number < 1 || number > sourceLimit.length);
       const validSourceNumbers = usedSourceNumbers.filter((number) => Number.isInteger(number) && number >= 1 && number <= sourceLimit.length);
