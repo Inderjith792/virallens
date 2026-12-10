@@ -132,7 +132,15 @@ export function createApp() {
         .eq("document_id", req.params.id)
         .order("version", { ascending: false });
       if (error) throw error;
-      res.json({ versions: data ?? [] });
+      const { data: jobs, error: jobsError } = await req.supabase!
+        .from("document_ingestion_jobs").select("version_id,status,last_error").eq("document_id", req.params.id);
+      if (jobsError) throw jobsError;
+      const jobByVersion = new Map((jobs ?? []).map((job: any) => [job.version_id, job]));
+      res.json({ versions: (data ?? []).map((version: any) => ({
+        ...version,
+        jobStatus: (jobByVersion.get(version.id) as any)?.status ?? null,
+        lastError: (jobByVersion.get(version.id) as any)?.last_error ?? null
+      })) });
     } catch (error) { next(error); }
   });
 
