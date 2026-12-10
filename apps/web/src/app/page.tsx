@@ -24,6 +24,8 @@ export default function Home() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(false);
+  const [aiAvailable, setAiAvailable] = useState(false);
+  const [answerMode, setAnswerMode] = useState<"evidence" | "synthesis">("evidence");
   const [notice, setNotice] = useState("");
 
   const getToken = useCallback(async () => {
@@ -62,6 +64,10 @@ export default function Home() {
       setNotice(error instanceof Error ? error.message : "Could not load version history.");
     }
   }, [apiRequest]);
+
+  useEffect(() => {
+    fetch(`${api}/health`).then((response) => response.json()).then((data) => setAiAvailable(data.aiSynthesisAvailable === true)).catch(() => setAiAvailable(false));
+  }, []);
 
   useEffect(() => {
     if (!supabase) return;
@@ -134,7 +140,7 @@ export default function Home() {
       const data = await apiRequest("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: value, documentIds: selected })
+        body: JSON.stringify({ question: value, documentIds: selected, mode: answerMode })
       });
       setMessages((current) => [...current, {
         role: "assistant", content: data.answer, citations: data.citations,
@@ -250,7 +256,7 @@ export default function Home() {
         <section className="flex min-h-[75vh] flex-col rounded-2xl border bg-white">
           <div className="border-b p-5">
             <h1 className="font-semibold">Ask your documents</h1>
-            <p className="mt-1 text-xs text-black/45">Answers quote matching passages from the selected active document versions.</p>
+            <p className="mt-1 text-xs text-black/45">Answers quote matching passages from the selected active document versions.</p>\n            <div className="mt-3 flex flex-wrap items-center gap-3 text-xs">\n              <label className="flex items-center gap-2 text-black/60"><input type="radio" name="answer-mode" checked={answerMode === "evidence"} onChange={() => setAnswerMode("evidence")} /> Evidence only</label>\n              {aiAvailable && <label className="flex items-center gap-2 text-black/60"><input type="radio" name="answer-mode" checked={answerMode === "synthesis"} onChange={() => setAnswerMode("synthesis")} /> AI synthesis with citations</label>}\n            </div>
           </div>
           <div className="flex-1 space-y-5 overflow-y-auto p-5">
             {!messages.length && <div className="grid min-h-[45vh] place-items-center text-center">
