@@ -78,8 +78,7 @@ language plpgsql
 security definer
 set search_path = public
 as $$
-declare job public.document_ingestion_jobs%rowtype;
-declare target_version integer;
+declare\n  job public.document_ingestion_jobs%rowtype;\n  target_version integer;
 begin
   select * into job from public.document_ingestion_jobs where id = target_job_id for update;
   if not found or job.status <> 'processing' then raise exception 'Ingestion job is not leased'; end if;
