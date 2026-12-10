@@ -64,9 +64,6 @@ export default function Home() {
   }, [apiRequest]);
 
   useEffect(() => {
-  }, []);
-
-  useEffect(() => {
     if (!supabase) return;
     supabase.auth.getSession().then(({ data }) => setUser(data.session?.user ?? null));
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => setUser(session?.user ?? null));
@@ -300,7 +297,7 @@ export default function Home() {
             </div>}
             {messages.map((message, index) => (
               <article key={index} className={message.role === "user" ? "ml-auto max-w-[85%] rounded-2xl bg-ink p-4 text-sm text-white" : "max-w-[90%] rounded-2xl bg-stone-50 p-4 text-sm"}>
-                {message.role === "assistant" && <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-black/35">"Evidence extraction"</p>}
+                {message.role === "assistant" && <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-black/35">Evidence extraction</p>}
                 <p className="whitespace-pre-wrap leading-7">{message.content}</p>
                 {message.insufficientEvidence && <p className="mt-3 text-xs text-amber-700">Insufficient evidence in selected sources.</p>}
                 {!!message.citations?.length && <div className="mt-4 border-t pt-3">
