@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient, type User } from "@supabase/supabase-js";
 
 type Doc = { id: string; name: string; status: string; active_version: number | null; created_at: string; pendingVersion?: boolean; pendingVersionStatus?: string | null };
-type Version = { id: string; version: number; status: string; page_count: number | null; sha256: string; extraction_warning: string | null; created_at: string };
+type Version = { id: string; version: number; status: string; page_count: number | null; sha256: string; extraction_warning: string | null; lastError: string | null; jobStatus: string | null; created_at: string };
 type Citation = { documentId: string; documentName: string; version: number; page: number; excerpt: string; chunkId: string };
 type Message = { role: "user" | "assistant"; content: string; citations?: Citation[]; insufficientEvidence?: boolean };
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
@@ -255,6 +255,7 @@ export default function Home() {
                         <span>Version {version.version} · {version.page_count ?? "?"} pages</span>
                         <span className={version.version === doc.active_version ? "font-semibold text-emerald-700" : "text-black/45"}>{version.version === doc.active_version ? "Active" : version.status}</span>
                         {version.extraction_warning && <p className="basis-full text-[10px] text-amber-700">{version.extraction_warning}</p>}
+                        {version.lastError && <p className="basis-full text-[10px] text-rose-700">Processing failed: {version.lastError}</p>}
                       </div>
                     )) : <p className="text-[11px] text-black/40">No version history available.</p>}
                   </div>
