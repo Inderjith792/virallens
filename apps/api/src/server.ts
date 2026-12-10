@@ -8,7 +8,6 @@ import { createHash, randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { chatRequestSchema } from "@virallens/shared";
 import { buildEvidenceAnswer, buildSearchExpression } from "./services/chunk.js";
-import { synthesizeEvidence } from "./services/ai-provider.js";
 
 type UserRequest = Request & { supabase?: SupabaseClient; userId?: string };
 const bucket = process.env.SUPABASE_STORAGE_BUCKET ?? "documents";
@@ -58,7 +57,7 @@ export function createApp() {
   app.use(cors({ origin: (process.env.WEB_URL ?? "http://localhost:3000").split(","), credentials: true }));
   app.use(express.json({ limit: "1mb" }));
   app.use(morgan("tiny"));
-  app.get("/health", (_req, res) => res.json({ status: "ok", service: "virallens-api", answerMode: "evidence-extraction", generativeAiRequired: false, ocrEnabled: process.env.OCR_ENABLED !== "false", aiSynthesisAvailable: process.env.AI_SYNTHESIS_ENABLED === "true" && ["openai", "anthropic", "gemini", "openai-compatible"].includes(process.env.AI_CHAT_PROVIDER ?? "") && (process.env.AI_CHAT_PROVIDER === "openai-compatible" || Boolean(process.env.AI_CHAT_API_KEY)) }));
+  app.get("/health", (_req, res) => res.json({ status: "ok", service: "virallens-api", answerMode: "evidence-extraction", generativeAiRequired: false, ocrEnabled: process.env.OCR_ENABLED !== "false" }));
 
   app.get("/api/documents", auth, async (req: UserRequest, res, next) => {
     try {
@@ -213,10 +212,10 @@ export function createApp() {
       const parsed = chatRequestSchema.safeParse(req.body);
       if (!parsed.success) return res.status(400).json({ error: { code: "INVALID_REQUEST", message: "Provide a valid question and document selection." } });
       if (parsed.data.documentIds && parsed.data.documentIds.length === 0) {
-        return res.json({ answer: "Select at least one document before asking a question.", insufficientEvidence: true, citations: [] });
+        return res.json({ answer: "Select at least one document before asking a question.", insufficientEvidence: true, citations: [], mode: "evidence" });
       }
       const expression = buildSearchExpression(parsed.data.question);
-      if (!expression) return res.json({ answer: "Please include a document term, name, date, amount or phrase so I can search accurately.", insufficientEvidence: true, citations: [] });
+      if (!expression) return res.json({ answer: "Please include a document term, name, date, amount or phrase so I can search accurately.", insufficientEvidence: true, citations: [], mode: "evidence" });
       const { data, error } = await req.supabase!.rpc("search_document_chunks", {
         query_text: expression,
         match_count: 12,
@@ -227,42 +226,7 @@ export function createApp() {
         content: row.content, page_number: row.page_number, document_name: row.document_name,
         chunk_id: row.chunk_id, document_id: row.document_id, version: row.version, rank: row.rank
       }));
-      const evidenceAnswer = buildEvidenceAnswer(parsed.data.question, passages);
-      if (parsed.data.mode !== "synthesis" || evidenceAnswer.insufficientEvidence || process.env.AI_SYNTHESIS_ENABLED !== "true") {
-        return res.json({ ...evidenceAnswer, mode: "evidence" });
-      }
-      const sourceLimit = passages.slice(0, 8);
-      let generated: Awaited<ReturnType<typeof synthesizeEvidence>>;
-      try {
-        generated = await synthesizeEvidence(parsed.data.question, sourceLimit.map((passage: any) => ({
-          documentName: passage.document_name, page: passage.page_number, version: passage.version,
-          excerpt: passage.content.slice(0, 2200)
-        })));
-      } catch (error) {
-        console.error("AI synthesis unavailable; returning evidence-only answer.", error);
-        return res.json({ ...evidenceAnswer, mode: "evidence", synthesisFallback: true });
-      }
-      const usedSourceNumbers = [...new Set([...generated.text.matchAll(/\\[(\\d+)\\]/g)].map((match) => Number(match[1])))];
-      const hasInvalidSourceNumber = usedSourceNumbers.some((number) => !Number.isInteger(number) || number < 1 || number > sourceLimit.length);
-      const validSourceNumbers = usedSourceNumbers.filter((number) => Number.isInteger(number) && number >= 1 && number <= sourceLimit.length);
-      if (!generated.text || !validSourceNumbers.length || hasInvalidSourceNumber) {
-        return res.json({ ...evidenceAnswer, mode: "evidence", synthesisFallback: true });
-      }
-      const citations = validSourceNumbers.map((number) => {
-        const passage = sourceLimit[number - 1];
-        return {
-          documentId: passage.document_id, documentName: passage.document_name, version: passage.version,
-          page: passage.page_number, excerpt: passage.content.slice(0, 1200), chunkId: passage.chunk_id
-        };
-      });
-      const { error: usageError } = await req.supabase!.from("ai_usage_events").insert({
-        owner_id: req.userId, provider: generated.provider, model: generated.model,
-        prompt_tokens: generated.usage.promptTokens ?? null,
-        completion_tokens: generated.usage.completionTokens ?? null,
-        total_tokens: generated.usage.totalTokens ?? null
-      });
-      if (usageError) console.error("Could not record AI usage event", usageError);
-      res.json({ answer: generated.text, citations, insufficientEvidence: false, mode: "synthesis", provider: generated.provider, model: generated.model });
+      res.json({ ...buildEvidenceAnswer(parsed.data.question, passages), mode: "evidence" });
     } catch (error) { next(error); }
   });
 
