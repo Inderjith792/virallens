@@ -22,19 +22,22 @@ create table if not exists public.document_versions (
   page_count integer,
   extraction_warning text,
   created_at timestamptz not null default now(),
-  unique (document_id, version)
+  unique (document_id, version),
+  unique (id, document_id)
 );
 
 create table if not exists public.document_chunks (
   id uuid primary key default gen_random_uuid(),
-  document_id uuid not null references public.documents(id) on delete cascade,
-  version_id uuid not null references public.document_versions(id) on delete cascade,
+  document_id uuid not null,
+  version_id uuid not null,
   owner_id uuid not null,
   page_number integer not null check (page_number > 0),
   chunk_index integer not null,
   content text not null,
   created_at timestamptz not null default now(),
-  unique (version_id, chunk_index)
+  unique (version_id, chunk_index),
+  constraint document_chunks_version_document_fkey foreign key (version_id, document_id)
+    references public.document_versions(id, document_id) on delete cascade
 );
 
 drop index if exists public.document_chunks_search_idx;
@@ -160,8 +163,8 @@ create policy "owners insert own AI usage" on public.ai_usage_events for insert 
 create table if not exists public.document_ingestion_jobs (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null,
-  document_id uuid not null references public.documents(id) on delete cascade,
-  version_id uuid not null references public.document_versions(id) on delete cascade,
+  document_id uuid not null,
+  version_id uuid not null,
   storage_key text not null,
   status text not null default 'queued' check (status in ('queued','processing','completed','failed')),
   attempts integer not null default 0,
@@ -171,7 +174,9 @@ create table if not exists public.document_ingestion_jobs (
   locked_by text,
   last_error text,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  constraint document_ingestion_jobs_version_document_fkey foreign key (version_id, document_id)
+    references public.document_versions(id, document_id) on delete cascade
 );
 create index if not exists document_ingestion_jobs_claim_idx
   on public.document_ingestion_jobs(status, available_at, lease_expires_at, created_at);
