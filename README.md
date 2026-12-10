@@ -25,7 +25,7 @@ ViralLens helps people find and verify information in private documents. Core se
 - Table preservation is best-effort based on text positions exposed by the PDF text layer. Complex merged cells, charts, handwriting and unusual multi-column layouts need additional extraction and validation.
 - AI synthesis is opt-in and only receives retrieved source passages. It must cite source markers, but model output still requires human verification.
 - Malware scanning, formal audit events, per-user rate limits, operational alerting and load testing remain required before a broad public launch.
-- Existing Supabase installations must apply migrations `202612100001_evidence_first_search.sql`, `202612100002_ai_usage_metering.sql` and `202612100003_durable_document_ingestion.sql` in order. Editing SQL files does not update a hosted database automatically.
+- Existing Supabase installations must apply migrations `202612100001_evidence_first_search.sql`, `202612100002_ai_usage_metering.sql` `202612100003_durable_document_ingestion.sql` and `202612100004_atomic_version_reservation.sql` in order. Editing SQL files does not update a hosted database automatically.
 
 ## Stack
 
