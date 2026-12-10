@@ -201,8 +201,9 @@ export function createApp() {
         excerpt: passage.content.slice(0, 2200)
       })));
       const usedSourceNumbers = [...new Set([...generated.text.matchAll(/\\[(\\d+)\\]/g)].map((match) => Number(match[1])))];
+      const hasInvalidSourceNumber = usedSourceNumbers.some((number) => !Number.isInteger(number) || number < 1 || number > sourceLimit.length);
       const validSourceNumbers = usedSourceNumbers.filter((number) => Number.isInteger(number) && number >= 1 && number <= sourceLimit.length);
-      if (!generated.text || !validSourceNumbers.length) {
+      if (!generated.text || !validSourceNumbers.length || hasInvalidSourceNumber) {
         return res.json({ ...evidenceAnswer, mode: "evidence", synthesisFallback: true });
       }
       const citations = validSourceNumbers.map((number) => {
