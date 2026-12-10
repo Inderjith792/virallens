@@ -3,6 +3,7 @@ import cors from "cors";
 import helmet from "helmet";
 import morgan from "morgan";
 import multer from "multer";
+import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import { createHash, randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { chatRequestSchema } from "@virallens/shared";
@@ -13,7 +14,7 @@ type UserRequest = Request & { supabase?: SupabaseClient; userId?: string };
 const bucket = process.env.SUPABASE_STORAGE_BUCKET ?? "documents";
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 25 * 1024 * 1024, files: 1 },
+  limits: { fileSize: Number(process.env.MAX_UPLOAD_BYTES ?? 25 * 1024 * 1024), files: 1 },
   fileFilter: (_req, file, callback) => callback(null, file.mimetype === "application/pdf" || file.originalname.toLowerCase().endsWith(".pdf"))
 });
 
@@ -36,6 +37,13 @@ async function auth(req: UserRequest, res: Response, next: NextFunction) {
     next();
   } catch (error) { next(error); }
 }
+
+const userRateLimit = (windowMs: number, limit: number) => rateLimit({
+  windowMs, limit, standardHeaders: true, legacyHeaders: false,
+  keyGenerator: (req) => (req as UserRequest).userId ?? ipKeyGenerator(req.ip ?? "unknown")
+});
+const uploadLimiter = userRateLimit(15 * 60 * 1000, 12);
+const chatLimiter = userRateLimit(60 * 1000, 45);
 
 function validatePdf(file: Express.Multer.File) {
   if (file.buffer.subarray(0, 5).toString("ascii") !== "%PDF-") {
@@ -71,7 +79,7 @@ export function createApp() {
     } catch (error) { next(error); }
   });
 
-  app.post("/api/documents", auth, upload.single("file"), async (req: UserRequest, res, next) => {
+  app.post("/api/documents", auth, uploadLimiter, upload.single("file"), async (req: UserRequest, res, next) => {
     let storageKey: string | undefined;
     let documentId: string | undefined;
     try {
@@ -124,7 +132,7 @@ export function createApp() {
     } catch (error) { next(error); }
   });
 
-  app.post("/api/documents/:id/versions", auth, upload.single("file"), async (req: UserRequest, res, next) => {
+  app.post("/api/documents/:id/versions", auth, uploadLimiter, upload.single("file"), async (req: UserRequest, res, next) => {
     let storageKey: string | undefined;
     let versionId: string | undefined;
     try {
@@ -159,7 +167,7 @@ export function createApp() {
     }
   });
 
-  app.post("/api/chat", auth, async (req: UserRequest, res, next) => {
+  app.post("/api/chat", auth, chatLimiter, async (req: UserRequest, res, next) => {
     try {
       const parsed = chatRequestSchema.safeParse(req.body);
       if (!parsed.success) return res.status(400).json({ error: { code: "INVALID_REQUEST", message: "Provide a valid question and document selection." } });
