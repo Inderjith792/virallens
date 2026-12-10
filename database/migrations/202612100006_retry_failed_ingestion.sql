@@ -22,7 +22,7 @@ begin
   select * into job from public.document_ingestion_jobs j
     where j.document_id = target_document_id and j.version_id = target_version_id
     for update;
-  if not found or job.owner_id <> auth.uid() then raise exception 'Ingestion job not found'; end if;
+  if not found or job.owner_id is distinct from auth.uid() then raise exception 'Ingestion job not found'; end if;
   if job.status <> 'failed' then raise exception 'Only failed ingestion jobs can be retried'; end if;
 
   update public.document_versions set status = 'processing', extraction_warning = null
