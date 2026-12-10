@@ -160,7 +160,7 @@ export function createApp() {
       if (storeError) throw storeError;
       const { error: insertError } = await supabase.from("document_versions").insert({
         id: versionId, document_id: id, version, storage_key: storageKey,
-        sha256: createHash("sha256").update(req.file.buffer).digest("hex"), status: "processing", page_count: pages.length
+        sha256: createHash("sha256").update(req.file.buffer).digest("hex"), status: "processing", page_count: pages.length, extraction_warning: extraction.extractionWarning
       });
       if (insertError) throw insertError;
       const chunks = chunkPages(pages);
