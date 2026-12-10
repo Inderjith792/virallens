@@ -9,7 +9,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "tsc --noEmit -p tsconfig.json",
     "test": "tsx --test src/services/chunk.test.ts",
-    "worker": "node dist/worker.js"
+    "worker": "node dist/worker.js",
+    "worker:dev": "tsx watch src/worker.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",
