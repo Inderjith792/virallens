@@ -57,7 +57,7 @@ export function createApp() {
   app.use(cors({ origin: (process.env.WEB_URL ?? "http://localhost:3000").split(","), credentials: true }));
   app.use(express.json({ limit: "1mb" }));
   app.use(morgan("tiny"));
-  app.get("/health", (_req, res) => res.json({ status: "ok", service: "virallens-api", answerMode: "evidence-extraction", generativeAiRequired: false, ocrEnabled: process.env.OCR_ENABLED !== "false" }));
+  app.get("/health", (_req, res) => res.json({ status: "ok", service: "virallens-api", answerMode: "evidence-extraction", ocrEnabled: process.env.OCR_ENABLED !== "false" }));
 
   app.get("/api/documents", auth, async (req: UserRequest, res, next) => {
     try {
