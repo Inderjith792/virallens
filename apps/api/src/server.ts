@@ -58,7 +58,7 @@ export function createApp() {
   app.use(cors({ origin: (process.env.WEB_URL ?? "http://localhost:3000").split(","), credentials: true }));
   app.use(express.json({ limit: "1mb" }));
   app.use(morgan("tiny"));
-  app.get("/health", (_req, res) => res.json({ status: "ok", service: "virallens-api", answerMode: "evidence-extraction", generativeAiRequired: false, ocrEnabled: process.env.OCR_ENABLED !== "false", aiSynthesisAvailable: process.env.AI_SYNTHESIS_ENABLED === "true" && Boolean(process.env.AI_CHAT_PROVIDER && process.env.AI_CHAT_API_KEY) }));
+  app.get("/health", (_req, res) => res.json({ status: "ok", service: "virallens-api", answerMode: "evidence-extraction", generativeAiRequired: false, ocrEnabled: process.env.OCR_ENABLED !== "false", aiSynthesisAvailable: process.env.AI_SYNTHESIS_ENABLED === "true" && ["openai", "anthropic", "gemini", "openai-compatible"].includes(process.env.AI_CHAT_PROVIDER ?? "") && (process.env.AI_CHAT_PROVIDER === "openai-compatible" || Boolean(process.env.AI_CHAT_API_KEY)) }));
 
   app.get("/api/documents", auth, async (req: UserRequest, res, next) => {
     try {
