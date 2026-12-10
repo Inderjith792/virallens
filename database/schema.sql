@@ -258,7 +258,7 @@ declare
   target_version integer;
 begin
   select * into job from public.document_ingestion_jobs where id = target_job_id for update;
-  if not found or job.status <> 'processing' or job.locked_by is distinct from target_worker_id then raise exception 'Ingestion job lease is no longer owned by this worker'; end if;
+  if not found or job.status <> 'processing' or job.locked_by is distinct from target_worker_id or job.lease_expires_at is null or job.lease_expires_at <= now() then raise exception 'Ingestion job lease is no longer owned by this worker'; end if;
   select version into target_version from public.document_versions where id = job.version_id and document_id = job.document_id;
   if target_version is null then raise exception 'Document version not found'; end if;
   update public.document_versions set status = 'superseded'
