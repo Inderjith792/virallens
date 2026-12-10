@@ -24,3 +24,20 @@ as $$
   order by rank desc, c.page_number asc
   limit greatest(1, least(match_count, 30));
 $$;
+
+insert into storage.buckets (id, name, public)
+values ('documents', 'documents', false)
+on conflict (id) do update set public = false;
+
+drop policy if exists "users read own ViralLens files" on storage.objects;
+create policy "users read own ViralLens files" on storage.objects
+  for select to authenticated
+  using (bucket_id = 'documents' and (storage.foldername(name))[1] = auth.uid()::text);
+drop policy if exists "users upload own ViralLens files" on storage.objects;
+create policy "users upload own ViralLens files" on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'documents' and (storage.foldername(name))[1] = auth.uid()::text);
+drop policy if exists "users delete own ViralLens files" on storage.objects;
+create policy "users delete own ViralLens files" on storage.objects
+  for delete to authenticated
+  using (bucket_id = 'documents' and (storage.foldername(name))[1] = auth.uid()::text);
