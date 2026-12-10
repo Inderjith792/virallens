@@ -8,6 +8,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { chatRequestSchema } from "@virallens/shared";
 import { buildEvidenceAnswer, buildSearchExpression, chunkPages, extractPdfPages } from "./services/chunk.js";
 import { synthesizeEvidence } from "./services/ai-provider.js";
+import { recognizePdfPages } from "./services/ocr.js";
 
 type UserRequest = Request & { supabase?: SupabaseClient; userId?: string };
 const bucket = process.env.SUPABASE_STORAGE_BUCKET ?? "documents";
@@ -42,8 +43,22 @@ async function readPdf(file: Express.Multer.File) {
     throw new Error("The uploaded file is not a valid PDF. The file extension and MIME type alone are not trusted.");
   }
   const pages = await extractPdfPages(file.buffer);
-  if (!pages.length) throw new Error("No readable text was found. This appears to be a scanned or image-only PDF; OCR processing is not enabled yet.");
-  return pages;
+  const pagesNeedingOcr = pages.filter((page) => !page.text.trim()).map((page) => page.page);
+  let extractionWarning: string | null = null;
+  if (pagesNeedingOcr.length && process.env.OCR_ENABLED !== "false") {
+    const recognized = await recognizePdfPages(file.buffer, pagesNeedingOcr);
+    for (const page of pages) {
+      const text = recognized.get(page.page);
+      if (text) page.text = text;
+    }
+    const unreadable = pages.filter((page) => !page.text.trim()).map((page) => page.page);
+    if (unreadable.length) extractionWarning = `No readable text could be extracted from pages: ${unreadable.join(", ")}.`;
+  } else if (pagesNeedingOcr.length) {
+    extractionWarning = `OCR is disabled. Pages requiring OCR: ${pagesNeedingOcr.join(", ")}.`;
+  }
+  const readablePages = pages.filter((page) => page.text.trim());
+  if (!readablePages.length) throw new Error("No readable text could be extracted. Enable OCR or upload a text-based PDF.");
+  return { pages: readablePages, extractionWarning };
 }
 
 export function createApp() {
@@ -53,7 +68,7 @@ export function createApp() {
   app.use(cors({ origin: (process.env.WEB_URL ?? "http://localhost:3000").split(","), credentials: true }));
   app.use(express.json({ limit: "1mb" }));
   app.use(morgan("tiny"));
-  app.get("/health", (_req, res) => res.json({ status: "ok", service: "virallens-api", answerMode: "evidence-extraction", generativeAiRequired: false, aiSynthesisAvailable: process.env.AI_SYNTHESIS_ENABLED === "true" && Boolean(process.env.AI_CHAT_PROVIDER && process.env.AI_CHAT_API_KEY) }));
+  app.get("/health", (_req, res) => res.json({ status: "ok", service: "virallens-api", answerMode: "evidence-extraction", generativeAiRequired: false, ocrEnabled: process.env.OCR_ENABLED !== "false", aiSynthesisAvailable: process.env.AI_SYNTHESIS_ENABLED === "true" && Boolean(process.env.AI_CHAT_PROVIDER && process.env.AI_CHAT_API_KEY) }));
 
   app.get("/api/documents", auth, async (req: UserRequest, res, next) => {
     try {
@@ -83,7 +98,7 @@ export function createApp() {
       if (docError) throw docError;
       const { error: versionError } = await supabase.from("document_versions").insert({
         id: versionId, document_id: documentId, version: 1, storage_key: storageKey,
-        sha256: createHash("sha256").update(req.file.buffer).digest("hex"), status: "processing", page_count: pages.length
+        sha256: createHash("sha256").update(req.file.buffer).digest("hex"), status: "processing", page_count: pages.length, extraction_warning: extraction.extractionWarning
       });
       if (versionError) throw versionError;
       const chunks = chunkPages(pages);
