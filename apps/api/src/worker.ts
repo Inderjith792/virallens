@@ -1,4 +1,5 @@
-import "dotenv/config";
+import { config as loadEnv } from "dotenv";
+loadEnv({ path: process.env.DOTENV_CONFIG_PATH ?? "../../.env" });
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { chunkPages, extractPdfPages } from "./services/chunk.js";
