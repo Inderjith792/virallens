@@ -178,6 +178,7 @@ create table if not exists public.document_ingestion_jobs (
   constraint document_ingestion_jobs_version_document_fkey foreign key (version_id, document_id)
     references public.document_versions(id, document_id) on delete cascade
 );
+create unique index if not exists document_ingestion_jobs_version_unique on public.document_ingestion_jobs(version_id);
 create index if not exists document_ingestion_jobs_claim_idx
   on public.document_ingestion_jobs(status, available_at, lease_expires_at, created_at);
 create index if not exists document_ingestion_jobs_owner_idx
