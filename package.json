@@ -7,7 +7,7 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "npm run build --workspace @virallens/shared && concurrently \"npm:dev --workspace @virallens/api\" \"npm:dev --workspace @virallens/web\"",
+    "dev": "npm run build --workspace @virallens/shared && concurrently \"npm:dev --workspace @virallens/api\" \"npm:dev --workspace @virallens/web\" \"npm:worker:dev --workspace @virallens/api\"",
     "build": "npm run build --workspace @virallens/shared && npm run build --workspace @virallens/api && npm run build --workspace @virallens/web",
     "lint": "npm run lint --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
