@@ -1,62 +1,144 @@
-# ViralLens — Evidence-grounded conversational document intelligence
+# ViralLens
 
-ViralLens extracts searchable text from private PDFs, retrieves matching passages using PostgreSQL full-text search, and uses one centrally managed platform AI provider to produce natural, conversational answers grounded in those passages. Evidence-only mode remains available as a fallback. No embeddings APIs or vector databases are required.
+**Evidence-grounded conversational document intelligence**
 
-## Current capabilities
+ViralLens turns private PDFs into searchable, versioned sources that people can question in natural language. Answers are grounded in retrieved passages, with document, version and page citations. When the evidence is weak, the system abstains instead of inventing an answer.
 
-- Supabase email/password authentication and owner-scoped Row Level Security.
-- Private PDF storage with server-side PDF signature validation and owner-scoped Storage policies.
-- Page-aware PDF text extraction and chunking. Text coordinates preserve line breaks and likely table columns where the PDF text layer exposes them.
-- Local Tesseract OCR fallback for image-only pages in mixed or scanned PDFs. Language, page cap and render scale are configurable.
-- Durable asynchronous ingestion with leased jobs, retry/backoff, and atomic active-version switching. Upload requests return quickly while a separate worker extracts and indexes the PDF.
-- PostgreSQL full-text search ranks passages from the active, ready document version only.
-- Centrally managed platform AI through OpenAI, Google Gemini, Anthropic Claude and Groq. The platform owner configures one provider; every user receives AI answers without supplying a personal API key.
-- Provider API keys are encrypted at rest using AES-256-GCM with a server-only encryption key; plaintext keys are never returned to the frontend.
-- Evidence retrieval remains deterministic and source-grounded. AI answers receive retrieved passages, cite source markers, and fall back to evidence-only answers if the provider fails.
-- The answer engine abstains when retrieved evidence does not sufficiently match the question.
-- Authenticated version history, pending-processing status, automatic workspace refresh and owner-triggered retry for permanently failed ingestion.
+- **Live application:** https://virallens-delta.vercel.app
+- **Source and commit history:** https://github.com/Inderjith792/virallens
+- **Architecture:** Next.js + Express + Supabase + PostgreSQL full-text search
+- **Local start:** `npm run dev`
 
-## Operating requirements and limitations
+> **Submission verification note:** The production URL is available, but the latest PDF.js packaging fix must be deployed and a fresh upload-to-Ready flow verified before claiming production ingestion is fully validated. The latest fix is in the `main` branch history.
 
-- Production is designed to run on one Vercel project: the Next.js application and existing Express API are deployed together as Vercel Functions. Supabase remains the authentication, private object storage, PostgreSQL and durable queue provider.
-- PDF bytes are uploaded directly from the authenticated browser to the private Supabase `documents` bucket. The API verifies the stored PDF signature and SHA-256 before creating the document/version records and enqueueing ingestion. This avoids routing large PDF bodies through Vercel Functions.
-- The scheduled ingestion endpoint is `GET /api/cron/ingest`. It processes at most one queued job per invocation and requires the server-only `CRON_SECRET` environment variable. Configure a Vercel schedule that matches the project's plan and expected processing volume. Hobby Cron Jobs are limited to daily execution; Pro supports per-minute schedules. Do not rely on daily execution for interactive document ingestion.
-- Vercel Functions have a finite maximum duration. OCR uses Tesseract.js and may need to download language data on first use; large scanned PDFs can exceed a function's execution window. Validate representative PDFs in the deployed environment before production use. OCR remains capped by `OCR_MAX_PAGES` to control memory and latency.
-- For local development, run `npm run dev` as before. The local worker continues to poll the durable queue; importing the worker from a serverless function no longer starts its infinite polling loop.
-- Keep `SUPABASE_SERVICE_ROLE_KEY`, `AI_CREDENTIALS_ENCRYPTION_KEY`, `PLATFORM_OWNER_EMAIL` and `CRON_SECRET` server-side. Never expose them through `NEXT_PUBLIC_*` variables.
-- Table preservation is best-effort based on text positions exposed by the PDF text layer. Complex merged cells, charts, handwriting and unusual multi-column layouts need additional extraction and validation.
-- Only the configured platform owner can manage the shared provider in **Platform AI Settings**. The provider key is encrypted and stored server-side; the API service retrieves it for model discovery and chat. The owner does not need to keep a browser session open for other users to use AI. The deployed API service, Supabase database, encryption key and configured provider account must remain available. All end users use the shared provider without entering API keys. The API currently applies in-memory IP-based rate limits to upload and chat routes. Use a shared Redis-backed store for multi-instance deployments. Malware scanning, formal audit events, operational alerting and load testing remain required before a broad public launch.
-- Existing Supabase installations must apply migrations `202612100001_evidence_first_search.sql`, `202612100002_ai_usage_metering.sql` (a no-op retained for migration-history continuity), `202612100003_durable_document_ingestion.sql`, `202612100004_atomic_version_reservation.sql`, `202612100005_enforce_document_version_relationships.sql`, `202612100006_retry_failed_ingestion.sql` and `202612100007_remove_ai_usage_metering.sql` in order. The final migration removes any legacy usage table left by earlier builds. Editing SQL files does not update a hosted database automatically.
+## What it does
 
-## Stack
+- Email/password authentication with Supabase Auth and owner-scoped Row Level Security.
+- Private PDF storage with server-side PDF signature and SHA-256 integrity validation.
+- Direct browser-to-Supabase uploads so large PDFs do not pass through Vercel request-body limits.
+- Page-aware PDF text extraction and chunking. Text coordinates are used to preserve reading order and likely table columns where the PDF text layer exposes them.
+- Tesseract.js OCR fallback for image-only pages in mixed or scanned PDFs.
+- Durable asynchronous ingestion with leased queue jobs, retries/backoff and atomic active-version switching.
+- PostgreSQL full-text search over the active, ready version only.
+- Centrally managed platform AI through OpenAI, Gemini, Claude and Groq. The platform owner configures the shared provider; end users do not need their own API keys.
+- AES-256-GCM encryption for the centrally stored provider credential.
+- Evidence-first answers with source citations, deterministic extractive fallback and abstention when evidence is insufficient.
+- Document version history, processing status and retry for failed ingestion.
 
-- `apps/web`: Next.js App Router, React and Tailwind.
-- `apps/api`: Express, TypeScript, PDF extraction, OCR and API routes.
-- `apps/api/src/worker.ts`: durable background ingestion worker.
-- `packages/shared`: shared Zod contracts.
-- Supabase Auth, private Storage, PostgreSQL, RLS and queue RPCs.
+## Run it locally
 
-## Setup
+### Requirements
 
-1. Create a Supabase project and enable email/password authentication.
-2. For a fresh project, run `database/schema.sql` in the Supabase SQL editor. It creates the tables, RPCs, private `documents` bucket and owner-scoped policies.
-3. Copy `.env.example` to `.env`. Configure Supabase URL, anon key and server-only service-role key.
-4. Run `npm install`.
-5. Start the web app and API with `npm run dev`.
-6. `npm run dev` starts the web app, API and ingestion worker together.
-7. OCR is enabled by default. Set `OCR_ENABLED=false` to disable it; configure `OCR_LANGUAGE`, `OCR_MAX_PAGES` and `OCR_RENDER_SCALE` as needed.
+- Node.js 20 or newer (the project was developed and validated with Node 24).
+- npm.
+- A Supabase project with email/password authentication enabled.
 
+### Setup
 
-Web: http://localhost:3000  
-API: http://localhost:4000  
-Health: http://localhost:4000/health
+1. Clone the repository and install dependencies:
+
+   ```bash
+   git clone https://github.com/Inderjith792/virallens.git
+   cd virallens
+   npm install
+   ```
+
+2. Create a Supabase project. Run `database/schema.sql` in the Supabase SQL editor for a fresh database. For an existing database, apply the numbered migrations in `supabase/migrations` in order.
+
+3. Copy `.env.example` to `.env` and configure the Supabase URL, anon key and server-only service-role key. Configure `AI_CREDENTIALS_ENCRYPTION_KEY` with a stable base64-encoded 32-byte key and set `PLATFORM_OWNER_EMAIL` to the account that will manage the shared AI provider.
+
+4. Start the complete local stack:
+
+   ```bash
+   npm run dev
+   ```
+
+   This starts the shared package build, Next.js web app, Express API and continuously polling ingestion worker.
+
+5. Open:
+   - Web: http://localhost:3000
+   - API health: http://localhost:4000/health
+
+The local worker polls the durable Supabase queue every 1.5 seconds by default. OCR is enabled by default. Set `OCR_ENABLED=false` to disable it; tune `OCR_LANGUAGE`, `OCR_MAX_PAGES` and `OCR_RENDER_SCALE` as needed.
+
+### Environment variables
+
+See `.env.example` for the complete list. The most important values are:
+
+| Variable | Purpose |
+|---|---|
+| `SUPABASE_URL` | Supabase project URL |
+| `SUPABASE_ANON_KEY` | Server-side API access using the signed-in user's token |
+| `SUPABASE_SERVICE_ROLE_KEY` | Worker/admin access; server only |
+| `NEXT_PUBLIC_SUPABASE_URL` | Browser Supabase URL |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Browser-safe Supabase anon key |
+| `AI_CREDENTIALS_ENCRYPTION_KEY` | Stable key used to encrypt the shared provider credential |
+| `PLATFORM_OWNER_EMAIL` | Account permitted to configure platform AI |
+| `CRON_SECRET` | Authorizes production ingestion invocations |
+| `OCR_ENABLED`, `OCR_LANGUAGE`, `OCR_MAX_PAGES` | OCR behavior |
+
+Never put service-role keys, provider API keys, the encryption key or `CRON_SECRET` in a `NEXT_PUBLIC_*` variable or commit real secrets.
+
+## How it works
+
+1. **Authenticate and upload.** The browser signs in through Supabase Auth, requests an upload intent from the API, and uploads the PDF directly to private Supabase Storage.
+2. **Verify and enqueue.** The API verifies ownership, object existence, PDF signature, size and SHA-256. It creates the document/version records and a durable ingestion job.
+3. **Extract and index.** A worker claims a leased job, downloads the private object, extracts page text, applies OCR to pages without readable text when enabled, chunks the text and writes page-aware chunks to PostgreSQL.
+4. **Publish a version.** The completion RPC marks ingestion successful and atomically switches the document's active version. Search only sees the active, ready version.
+5. **Answer with evidence.** PostgreSQL full-text search retrieves relevant passages. The answer engine either returns source-grounded excerpts, calls the configured platform AI with those passages, or abstains when evidence is insufficient. Provider failure falls back to evidence-only output.
+
+### Local versus production workers
+
+Locally, `npm run dev` starts a continuously polling worker. In production, the worker is invoked through `GET /api/cron/ingest` and processes at most one job per invocation. The endpoint requires `Authorization: Bearer <CRON_SECRET>`. Configure an external scheduler (for example, cron-job.org) at a cadence supported by the hosting plan. A successful HTTP response with `processed: true` means a job was claimed and attempted; it does not by itself prove indexing succeeded. Check the document/version status and runtime logs.
+
+Production also requires the Supabase schema/migrations, private `documents` storage bucket, all environment variables, and a working scheduler. The Vercel project is configured from the repository root because API function handlers live in the root `api/` directory.
+
+## Architecture and key decisions
+
+- **PostgreSQL full-text search instead of vector search:** avoids embedding cost and a separate vector service, keeps retrieval explainable and makes source passage provenance straightforward. The trade-off is weaker semantic recall for paraphrases and conceptually related wording.
+- **Evidence-first answers:** retrieval happens before AI generation; the model receives passages rather than the whole PDF. This reduces unsupported claims and keeps citations tied to source chunks. It can produce less fluent or less complete answers when retrieval misses relevant evidence.
+- **Asynchronous durable ingestion:** uploads return quickly and queue jobs survive function restarts. The trade-off is operational complexity: workers, leases, retries and scheduling must all be healthy.
+- **Direct-to-Storage upload:** avoids serverless request-body limits and reduces API memory pressure. It requires a two-step upload/finalization flow and careful ownership/integrity checks.
+- **Shared platform AI configuration:** gives a simple end-user experience and centralized cost/provider control. The trade-off is shared provider capacity and centralized credential risk.
+- **Versioned documents with atomic activation:** users can upload a new version without exposing partially indexed content. Search remains on the last ready version until the new version completes.
+
+## What I chose not to build (yet)
+
+- **Vector embeddings / hybrid retrieval:** deferred to keep the system simpler and cost predictable while validating whether PostgreSQL lexical retrieval is sufficient.
+- **Collaborative workspaces, teams and document sharing:** current access model is owner-scoped; sharing introduces a larger permissions and audit surface.
+- **Streaming AI responses and multi-agent workflows:** not required to validate the core evidence-grounded question-answering loop.
+- **Complex table reconstruction, charts, handwriting and image understanding:** PDF text coordinates and OCR cover a useful baseline, but not full document layout understanding.
+- **Enterprise SSO, billing, usage plans and customer-managed provider keys:** deferred until core reliability, tenancy and usage patterns are proven.
+- **Malware scanning and broad compliance/audit tooling:** identified as launch requirements, not represented as implemented capabilities.
+
+## Biggest product and engineering risks
+
+1. **Ingestion reliability in serverless production.** PDF.js worker packaging, OCR runtime, function duration and external scheduler cadence can cause delayed or failed indexing. A local success is not proof of production success.
+2. **Retrieval quality.** PostgreSQL lexical search can miss semantically relevant passages, especially for paraphrased questions, scanned layouts or complex tables.
+3. **OCR accuracy and cost.** Scanned PDFs can be slow, language-dependent and error-prone; OCR page caps can leave some documents incomplete.
+4. **AI hallucination and citation quality.** Evidence grounding reduces risk but does not guarantee that a generated answer faithfully interprets every passage. Users should inspect cited source pages for consequential decisions.
+5. **Security and privacy.** Private storage, RLS and server-only secrets are foundational, but production still needs independent security review, malware scanning, formal audit events and retention/deletion policies.
+6. **Operational scaling.** The current in-memory rate limiter is not shared across serverless instances. Multi-instance use needs a shared rate-limit store, monitoring, alerts and load testing.
+7. **Shared-provider availability and spend.** A single platform credential simplifies onboarding but creates a shared quota, availability and cost dependency.
+
+## AI setup and development notes
+
+This repository does not currently contain a `CLAUDE.md`, Cursor rules file or a checked-in prompt library. AI assistance was used as a coding/review partner through iterative task prompts and inspection of compiler output, tests, runtime logs and actual application behavior. See [AI_USAGE.md](./AI_USAGE.md) for the workflow, representative prompt patterns and a documented instance where an AI diagnosis was wrong and corrected using production evidence.
 
 ## Validation
 
+Run:
+
 ```bash
 npm run build
-npm run typecheck
+npm run lint
 npm test
 ```
 
-The API uses the signed-in user's access token and RLS. The worker alone uses the server-only service-role key. Never add it to browser or client configuration.
+The recorded pre-deployment validation passed: build, TypeScript checks and 7 automated tests. These tests cover query parsing, page-aware chunking, globally unique chunk indices, summary intent, extractive summaries, evidence abstention and source-coordinate preservation. They do not replace a live end-to-end test with real PDFs, OCR and the production scheduler.
+
+## Repository
+
+The repository contains the complete source and commit history on `main`: https://github.com/Inderjith792/virallens
+
+The project is a working prototype, not a claim of production-hardened enterprise document processing. The remaining risks above are intentionally disclosed.
