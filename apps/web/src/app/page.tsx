@@ -507,7 +507,7 @@ export default function Home() {
             {messages.map((message, index) => (
               <article key={index} className={message.role === "user" ? "ml-auto max-w-[85%] rounded-2xl bg-ink p-4 text-sm text-white" : "max-w-[90%] rounded-2xl bg-stone-50 p-4 text-sm"}>
                 {message.role === "assistant" && <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-black/35">ViralLens</p>}
-                <MarkdownAnswer content={message.content} citations={message.citations} onCitationClick={(citationIndex) => setExpandedCitation(`${index}-${citationIndex}`)} />
+                <MarkdownAnswer content={message.content} citations={message.citations ?? []} onCitationClick={(citationIndex) => setExpandedCitation(`${index}-${citationIndex}`)} />
                 {message.insufficientEvidence && <p className="mt-3 text-xs text-amber-700">Insufficient evidence in selected sources.</p>}
                 {!!message.citations?.length && <div className="mt-4 border-t pt-3">
                   <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-black/40">Sources</p>
