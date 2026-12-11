@@ -7,7 +7,7 @@ import rateLimit from "express-rate-limit";
 import { createHash, randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { chatRequestSchema } from "@virallens/shared";
-import { buildEvidenceAnswer, buildSearchExpression } from "./services/chunk.js";
+import { buildEvidenceAnswer, buildSearchExpression, isSummaryRequest } from "./services/chunk.js";
 
 type UserRequest = Request & { supabase?: SupabaseClient; userId?: string };
 const bucket = process.env.SUPABASE_STORAGE_BUCKET ?? "documents";
@@ -235,7 +235,7 @@ export function createApp() {
         return res.json({ answer: "Select at least one document before asking a question.", insufficientEvidence: true, citations: [], mode: "evidence" });
       }
       const expression = buildSearchExpression(parsed.data.question);
-      if (!expression) return res.json({ answer: "Please include a document term, name, date, amount or phrase so I can search accurately.", insufficientEvidence: true, citations: [], mode: "evidence" });
+      if (!expression && !isSummaryRequest(parsed.data.question)) return res.json({ answer: "Please include a document term, name, date, amount or phrase so I can search accurately.", insufficientEvidence: true, citations: [], mode: "evidence" });
       const { data, error } = await req.supabase!.rpc("search_document_chunks", {
         query_text: expression,
         match_count: 12,
