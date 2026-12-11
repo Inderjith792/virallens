@@ -517,7 +517,7 @@ export default function Home() {
                       id={`source-${index}-${citationIndex}`}
                       open={expandedCitation === `${index}-${citationIndex}`}
                       onToggle={(event) => {
-                        if (!event.currentTarget.open && expandedCitation === `${index}-${citationIndex}`) setExpandedCitation(null);
+                        setExpandedCitation(event.currentTarget.open ? `${index}-${citationIndex}` : null);
                       }}
                       className="mb-2 rounded-lg border bg-white p-3"
                     >
