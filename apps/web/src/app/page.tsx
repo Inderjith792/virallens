@@ -18,7 +18,7 @@ function renderInlineMarkdown(
   citations: Citation[] = [],
   onCitationClick?: (index: number) => void
 ) {
-  return value.replace(/\\[S\\d+\\]/g, "").split(/(\\*\\*[^*]+\\*\\*|\\*[^*]+\\*)/g).map((part, index) => {
+  return value.replace(/\[S\d+\]/g, "").split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g).map((part, index) => {
     const sourceMatch = part.match(/^\\[S(\\d+)\\]$/);
     if (sourceMatch) {
       const citationIndex = Number(sourceMatch[1]) - 1;
@@ -526,9 +526,7 @@ export default function Home() {
                       }}
                       className="mb-2 rounded-lg border bg-white p-3"
                     >
-                      <summary className="cursor-pointer text-xs font-medium">
-                        <span className="mr-2 inline-grid h-5 w-5 place-items-center rounded-full bg-violet-100 text-[10px] font-bold text-violet-700">S{citationIndex + 1}</span>
-                        {citation.documentName} · Page {citation.page} · v{citation.version}
+                      <summary className="cursor-pointer text-xs font-medium">                        {citation.documentName} · Page {citation.page} · v{citation.version}
                       </summary>
                       <p className="mt-2 text-xs leading-5 text-black/60">{citation.excerpt}</p>
                     </details>
