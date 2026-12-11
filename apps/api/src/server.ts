@@ -54,7 +54,24 @@ export function createApp() {
   app.disable("x-powered-by");
   if (process.env.TRUST_PROXY === "true") app.set("trust proxy", 1);
   app.use(helmet());
-  app.use(cors({ origin: (process.env.WEB_URL ?? "http://localhost:3000").split(","), credentials: true }));
+
+  // Allow the configured frontend origin(s). In local development, always allow
+  // the standard Next.js origins so a stale/missing WEB_URL cannot break the app.
+  const configuredOrigins = (process.env.WEB_URL ?? "")
+    .split(",")
+    .map((origin) => origin.trim().replace(/\\/$/, ""))
+    .filter(Boolean);
+  const localDevelopmentOrigins = process.env.NODE_ENV === "production"
+    ? []
+    : ["http://localhost:3000", "http://127.0.0.1:3000"];
+  const allowedOrigins = new Set([...configuredOrigins, ...localDevelopmentOrigins]);
+  app.use(cors({
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.has(origin)) return callback(null, true);
+      return callback(null, false);
+    },
+    credentials: true
+  }));
   app.use(express.json({ limit: "1mb" }));
   app.use(morgan("tiny"));
   app.get("/health", (_req, res) => res.json({ status: "ok", service: "virallens-api", answerMode: "evidence-extraction", ocrEnabled: process.env.OCR_ENABLED !== "false" }));
