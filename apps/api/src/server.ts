@@ -325,6 +325,9 @@ export function createApp() {
       if (parsed.data.documentIds && parsed.data.documentIds.length === 0) {
         return res.json({ answer: "Select at least one document before asking a question.", insufficientEvidence: true, citations: [], mode: "evidence" });
       }
+      if (/^(hi|hello|hey|good morning|good afternoon|good evening|how are you|thanks|thank you)[!.?\\s]*$/i.test(parsed.data.question.trim())) {
+        return res.json({ answer: "Hey! 👋 I'm here and ready to explore your documents with you. Ask me to explain a section, compare details, find a specific fact, or summarise the document. I'll ground document answers in your sources and show where the information came from.", insufficientEvidence: false, citations: [], mode: "conversation" });
+      }
       const expression = buildSearchExpression(parsed.data.question);
       if (!expression && !isSummaryRequest(parsed.data.question)) return res.json({ answer: "Please include a document term, name, date, amount or phrase so I can search accurately.", insufficientEvidence: true, citations: [], mode: "evidence" });
       const { data, error } = await req.supabase!.rpc("search_document_chunks", {
