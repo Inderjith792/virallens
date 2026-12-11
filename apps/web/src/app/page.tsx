@@ -26,7 +26,7 @@ function MarkdownAnswer({ content }: { content: string }) {
   const blocks: Array<{ type: "paragraph" | "heading" | "list"; lines: string[]; ordered?: boolean }> = [];
   for (const raw of lines) {
     const line = raw.trim();
-    if (!line) { if (blocks.length && blocks[blocks.length - 1].type === "paragraph") blocks.push({ type: "paragraph", lines: [] }); continue; }
+    if (!line) { const lastBlock = blocks[blocks.length - 1]; if (lastBlock?.type === "paragraph" && lastBlock.lines.length > 0) blocks.push({ type: "paragraph", lines: [] }); continue; }
     const heading = line.match(/^#{1,3}\\s+(.+)$/);
     const bullet = line.match(/^[-*]\\s+(.+)$/);
     const numbered = line.match(/^\\d+[.)]\\s+(.+)$/);
