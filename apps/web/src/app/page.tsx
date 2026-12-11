@@ -118,7 +118,7 @@ export default function Home() {
   }
   async function testAiSettings() {
     setAiBusy(true);
-    try { await apiRequest("/api/ai/test", { method: "POST" }); setNotice("AI provider connection successful."); }
+    try { await apiRequest("/api/ai/test", { method: "POST" }); setNotice("AI provider connection successful."); setShowAiSettings(false); }
     catch (error) { setNotice(error instanceof Error ? error.message : "AI connection test failed."); }
     finally { setAiBusy(false); }
   }
@@ -277,17 +277,17 @@ export default function Home() {
   );
 
   return (
-    <main className="min-h-screen">
-      <header className="flex items-center justify-between border-b bg-white px-6 py-4">
-        <strong>ViralLens</strong>
+    <main className="min-h-screen app-shell">
+      <header className="app-header flex items-center justify-between border-b px-6 py-4">
+        <strong className="brand-mark"><span className="brand-orb">V</span> ViralLens</strong>
         <div className="flex items-center gap-4 text-xs text-black/50">
           <span>{user.email}</span>
-          <button className="rounded-lg border px-3 py-2" onClick={() => setShowAiSettings((value) => !value)}>AI settings</button>
+          <button className="settings-trigger rounded-lg border px-3 py-2" onClick={() => setShowAiSettings((value) => !value)}>{aiSettings.configured ? "✦ AI connected · Settings" : "✦ Connect AI"}</button>
           <button className="rounded-lg border px-3 py-2" onClick={() => void supabase?.auth.signOut()}>Sign out</button>
         </div>
       </header>
 
-      {showAiSettings && <section className="mx-auto mt-5 max-w-7xl rounded-2xl border bg-white p-5">
+      {showAiSettings && <section className="settings-panel mx-auto mt-5 max-w-7xl rounded-2xl border p-5">
         <div className="flex items-center justify-between gap-3"><div><h2 className="font-semibold">Your AI provider</h2><p className="mt-1 text-xs text-black/50">Connect your own API key. It is encrypted before being stored and never sent to the browser again.</p></div><span className={aiSettings.configured ? "rounded-full bg-emerald-50 px-3 py-1 text-xs text-emerald-700" : "rounded-full bg-amber-50 px-3 py-1 text-xs text-amber-700"}>{aiSettings.configured ? "Connected" : "Evidence-only mode"}</span></div>
         <div className="mt-4 grid gap-3 md:grid-cols-3">
           <label className="text-xs font-medium">Provider<select className="mt-2 w-full rounded-xl border p-3 text-sm" value={aiProvider} onChange={(event) => { const value = event.target.value as AiProvider; setAiProvider(value); setAiModel(""); setAvailableModels([]); }}>{/* provider options */}<option value="groq">Groq</option><option value="openai">OpenAI</option><option value="gemini">Google Gemini</option><option value="anthropic">Anthropic Claude</option></select></label>
@@ -298,7 +298,7 @@ export default function Home() {
         <p className="mt-3 text-[11px] text-black/45">Models are fetched directly from your selected provider using your API key. Only compatible text-generation models are shown. Your key is encrypted at rest.</p>
       </section>}
       <div className="mx-auto grid max-w-7xl gap-6 p-5 lg:grid-cols-[340px_1fr]">
-        <aside className="rounded-2xl border bg-white p-5">
+        <aside className="workspace-panel rounded-2xl border p-5">
           <div className="flex items-center justify-between">
             <h2 className="font-semibold">Your documents</h2>
             <span className="text-xs text-black/40">{docs.length}</span>
@@ -361,12 +361,11 @@ export default function Home() {
             {!docs.length && <p className="py-5 text-center text-xs text-black/40">No documents yet. Upload a PDF to begin.</p>}
           </div>
         </aside>
-        <section className="flex min-h-[75vh] flex-col rounded-2xl border bg-white">
-          <div className="border-b p-5">
-            <h1 className="font-semibold">Ask your documents</h1>
-            <p className="mt-1 text-xs text-black/45">Conversational answers grounded in your selected document versions.</p>
+        <section className="chat-panel flex min-h-[75vh] flex-col rounded-2xl border">
+          <div className="chat-heading border-b p-5">
+            <div className="flex items-center gap-3"><span className="chat-orb">✦</span><div><h1 className="font-semibold">Your document copilot</h1><p className="mt-1 text-xs text-black/55">Ask naturally. Explore ideas. Every document answer stays grounded in your sources.</p></div></div>
           </div>
-          <div className="flex-1 space-y-5 overflow-y-auto p-5">
+          <div className="chat-stream flex-1 space-y-5 overflow-y-auto p-5">
             {!messages.length && <div className="grid min-h-[45vh] place-items-center text-center">
               <div><div className="text-3xl">⌕</div><h2 className="mt-3 font-medium">What would you like to understand?</h2><p className="mt-2 text-sm text-black/45">Select documents and ask a question about their contents.</p></div>
             </div>}
@@ -386,11 +385,12 @@ export default function Home() {
                 </div>}
               </article>
             ))}
+            {busy && <div className="assistant-thinking max-w-[90%] rounded-2xl p-4"><div className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-black/40">ViralLens is thinking</div><div className="flex items-center gap-2"><span className="thinking-dot" /><span className="thinking-dot delay-1" /><span className="thinking-dot delay-2" /><span className="ml-2 text-xs text-black/50">Reading context and composing a grounded answer…</span></div></div>}
           </div>
-          <form className="border-t p-4" onSubmit={(event) => { event.preventDefault(); void ask(); }}>
+          <form className="chat-composer border-t p-4" onSubmit={(event) => { event.preventDefault(); void ask(); }}>
             <div className="flex gap-2">
-              <input value={question} onChange={(event) => setQuestion(event.target.value)} disabled={busy || !docs.length} placeholder={docs.length ? "Ask a question about your selected documents…" : "Upload a document to start"} className="min-w-0 flex-1 rounded-xl border px-4 py-3 text-sm" />
-              <button disabled={busy || !question.trim() || !selected.length} className="rounded-xl bg-ink px-5 text-sm text-white disabled:opacity-40">{busy ? "Working…" : "Ask"}</button>
+              <input value={question} onChange={(event) => setQuestion(event.target.value)} disabled={busy || !docs.length} placeholder={docs.length ? "Ask anything about your documents…" : "Upload a document to start"} className="chat-input min-w-0 flex-1 rounded-xl border px-4 py-3 text-sm" />
+              <button disabled={busy || !question.trim() || !selected.length} className="ask-button rounded-xl px-5 text-sm text-white disabled:opacity-40">{busy ? "Thinking…" : "Ask ✦"}</button>
             </div>
           </form>
         </section>
