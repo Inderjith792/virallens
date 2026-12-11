@@ -54,3 +54,22 @@ button, input { font: inherit; }
 @keyframes panel-enter { from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)} }
 @keyframes message-enter { from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)} }
 @media (prefers-reduced-motion: reduce) { *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important} }
+
+/* Fixed-height conversational workspace: only the message stream scrolls. */
+.chat-panel { height: calc(100vh - 112px); min-height: 560px; }
+.chat-stream { min-height: 0; scrollbar-width: thin; scrollbar-color: rgba(139,92,246,.3) transparent; }
+.chat-stream::-webkit-scrollbar { width: 7px; }
+.chat-stream::-webkit-scrollbar-thumb { border-radius: 99px; background: rgba(139,92,246,.28); }
+.chat-composer { flex: 0 0 auto; }
+.game-hero { background: radial-gradient(circle at 90% 5%,rgba(255,255,255,.28),transparent 36%),linear-gradient(140deg,#6d28d9,#c026d3 52%,#f472b6); box-shadow:0 16px 38px rgba(168,85,247,.2); position:relative; }
+.game-hero::after { content:"";position:absolute;width:130px;height:130px;border:1px solid rgba(255,255,255,.18);border-radius:40%;right:-40px;bottom:-65px;transform:rotate(35deg); }
+.game-card { background:rgba(255,255,255,.86);border-color:rgba(139,92,246,.16);box-shadow:0 12px 30px rgba(61,45,98,.055);transition:transform .22s,box-shadow .22s; }
+.game-card:hover { transform:translateY(-3px);box-shadow:0 18px 38px rgba(124,58,237,.11); }
+.game-choice { border-color:rgba(139,92,246,.18);background:linear-gradient(135deg,#fff,#faf5ff);color:#4c1d95;transition:transform .16s,border-color .16s,background .16s; }
+.game-choice:hover { transform:translateY(-2px);border-color:#a78bfa; }
+.game-choice.correct { background:#dcfce7;border-color:#34d399;color:#047857; }
+.game-choice.incorrect { background:#fff7ed;border-color:#fb923c;color:#9a3412; }
+.game-next { background:linear-gradient(110deg,#7c3aed,#c026d3 60%,#ec4899);box-shadow:0 7px 18px rgba(147,51,234,.18);transition:transform .2s,box-shadow .2s; }
+.game-next:hover { transform:translateY(-2px);box-shadow:0 12px 24px rgba(147,51,234,.25); }
+@media (max-width: 1279px) { .chat-panel { height:calc(100vh - 104px); } }
+@media (max-width: 767px) { .chat-panel { height:calc(100dvh - 92px);min-height:460px; } .chat-heading { padding:14px!important; } .chat-stream { padding:14px!important; } .chat-composer { padding:10px!important; } }
