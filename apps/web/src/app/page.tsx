@@ -95,38 +95,48 @@ export default function Home() {
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const [puzzleIndex, setPuzzleIndex] = useState<0 | 1 | 2>(0);
   const [puzzleChoice, setPuzzleChoice] = useState<number | null>(null);
+  const [showGames, setShowGames] = useState(false);
+  const [activeGame, setActiveGame] = useState<"choose" | "iq" | "jigsaw">("choose");
+  const [puzzleIndex, setPuzzleIndex] = useState<0 | 1 | 2>(0);
+  const [puzzleChoice, setPuzzleChoice] = useState<number | null>(null);
+  const [jigsawLevel, setJigsawLevel] = useState<0 | 1 | 2>(0);
   const [jigsawTiles, setJigsawTiles] = useState<number[]>([2, 0, 1, 3, 4, 5, 6, 7, 8]);
   const [jigsawSelected, setJigsawSelected] = useState<number | null>(null);
+  const [jigsawDragIndex, setJigsawDragIndex] = useState<number | null>(null);
   const [jigsawMoves, setJigsawMoves] = useState(0);
   const [jigsawSolved, setJigsawSolved] = useState(false);
-  const jigsawArt = [
-    ["☁️", "🌤️", "☁️", "🌿", "🌞", "🌿", "🌲", "⛰️", "🌲"],
-    ["🌊", "🌊", "🐚", "🌊", "🏝️", "🌊", "🐠", "🌊", "🪸"],
-    ["🌌", "✨", "🌙", "🏔️", "❄️", "🏔️", "🌲", "❄️", "🌲"]
+  const jigsawLevels = [
+    { name: "Sunny meadow", pieces: ["☁️","🌤️","☀️","🌿","🌼","🌳","🌱","🌻","🌲"] },
+    { name: "Ocean escape", pieces: ["🌊","🐚","🐠","🪸","🏝️","🐬","🫧","🦀","🐳"] },
+    { name: "Cosmic night", pieces: ["🌌","✨","🌙","🪐","⭐","🌠","🌎","☄️","🌟"] }
   ] as const;
-  const jigsawColors = ["#c4b5fd", "#f9a8d4", "#93c5fd", "#a7f3d0", "#fde68a", "#fda4af", "#67e8f9", "#c4b5fd", "#86efac"] as const;
-  const shuffleJigsaw = () => {
-    const next = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+  const currentJigsaw = jigsawLevels[jigsawLevel];
+  const isPlatformOwner = user?.email?.toLowerCase() === "indru.01@gmail.com";
+  const swapJigsawTiles = (from: number, to: number) => {
+    if (from === to || jigsawSolved) return;
+    const next = [...jigsawTiles];
+    [next[from], next[to]] = [next[to]!, next[from]!];
+    setJigsawTiles(next);
+    setJigsawMoves((moves) => moves + 1);
+    setJigsawSelected(null);
+    setJigsawSolved(next.every((tile, position) => tile === position));
+  };
+  const shuffleJigsaw = (level = jigsawLevel) => {
+    const next = [0,1,2,3,4,5,6,7,8];
     for (let i = next.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [next[i], next[j]] = [next[j]!, next[i]!];
     }
     if (next.every((tile, index) => tile === index)) [next[0], next[1]] = [next[1]!, next[0]!];
+    setJigsawLevel(level as 0 | 1 | 2);
     setJigsawTiles(next);
     setJigsawSelected(null);
     setJigsawMoves(0);
     setJigsawSolved(false);
   };
   const selectJigsawTile = (index: number) => {
-    if (jigsawSolved) return;
-    if (jigsawSelected === null) { setJigsawSelected(index); return; }
-    if (jigsawSelected === index) { setJigsawSelected(null); return; }
-    const next = [...jigsawTiles];
-    [next[jigsawSelected], next[index]] = [next[index]!, next[jigsawSelected]!];
-    setJigsawTiles(next);
-    setJigsawMoves((moves) => moves + 1);
-    setJigsawSelected(null);
-    setJigsawSolved(next.every((tile, position) => tile === position));
+    if (jigsawSelected === null) setJigsawSelected(index);
+    else swapJigsawTiles(jigsawSelected, index);
   };
   const puzzles = [{ prompt: "What comes next?", sequence: "2 · 4 · 8 · 16 · ?", choices: [24,30,32,36], answer: 32, hint: "Each number doubles." }, { prompt: "Find the missing number", sequence: "3 · 6 · 11 · 18 · ?", choices: [25,26,27,28], answer: 27, hint: "Add 3, then 5, then 7, then 9." }, { prompt: "Complete the pattern", sequence: "1 · 1 · 2 · 3 · 5 · ?", choices: [6,7,8,9], answer: 8, hint: "Add the previous two numbers." }] as const;
   const activePuzzle = puzzles[puzzleIndex];
@@ -397,7 +407,7 @@ export default function Home() {
         <div className="mt-4 flex flex-wrap items-center gap-2"><button disabled={modelsBusy || (!aiKey.trim() && !aiSettings.configured)} onClick={() => void refreshAiModels()} className="rounded-xl border px-4 py-2 text-sm disabled:opacity-40">{modelsBusy ? "Loading models…" : "Refresh available models"}</button><button disabled={aiBusy || !aiModel || (!aiKey.trim() && (!aiSettings.configured || aiSettings.provider !== aiProvider))} onClick={() => void saveAiSettings()} className="rounded-xl bg-ink px-4 py-2 text-sm text-white disabled:opacity-40">{aiBusy ? "Please wait…" : "Save provider"}</button><button disabled={aiBusy || !aiSettings.configured} onClick={() => void testAiSettings()} className="rounded-xl border px-4 py-2 text-sm disabled:opacity-40">Test connection</button><button disabled={aiBusy || !aiSettings.configured} onClick={() => void removeAiSettings()} className="rounded-xl border px-4 py-2 text-sm text-rose-600 disabled:opacity-40">Remove key</button></div>
         <p className="mt-3 text-[11px] text-black/45">Models are fetched from the selected provider. The encrypted platform key is used by ViralLens for every user.</p>
       </section>}
-      <div className="mx-auto grid max-w-[1600px] gap-5 p-5 xl:grid-cols-[300px_minmax(520px,1fr)_280px] lg:grid-cols-[280px_minmax(0,1fr)]">
+      <div className="mx-auto grid max-w-[1600px] gap-5 p-5 xl:grid-cols-[300px_minmax(520px,1fr)_220px] lg:grid-cols-[280px_minmax(0,1fr)]">
         <aside className="workspace-panel rounded-2xl border p-5">
           <div className="flex items-center justify-between">
             <h2 className="font-semibold">Your documents</h2>
@@ -495,50 +505,34 @@ export default function Home() {
             </div>
           </form>
         </section>
-        <aside className="brain-games hidden space-y-4 xl:block">
-          <div className="game-hero overflow-hidden rounded-2xl p-5 text-white">
-            <div className="text-xs font-semibold uppercase tracking-[.2em] text-white/75">Mind playground</div>
-            <div className="mt-3 text-3xl">🧩 ✨</div>
-            <h2 className="mt-3 text-lg font-semibold">A little brain break?</h2>
-            <p className="mt-1 text-xs leading-5 text-white/80">Quick puzzles to stretch your pattern recognition while you explore your documents.</p>
-          </div>
-          <div className="game-card rounded-2xl border p-4">
-            <div className="flex items-center justify-between"><span className="text-xs font-semibold uppercase tracking-wider text-violet-700">Daily IQ spark</span><span className="text-lg">🔮</span></div>
-            <h3 className="mt-3 font-semibold">{activePuzzle.prompt}</h3>
-            <p className="mt-2 rounded-xl bg-gradient-to-r from-violet-50 via-fuchsia-50 to-sky-50 p-3 text-center text-lg font-semibold tracking-widest text-violet-950">{activePuzzle.sequence}</p>
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              {activePuzzle.choices.map((choice) => <button key={choice} onClick={() => setPuzzleChoice(choice)} className={"game-choice rounded-xl border px-3 py-2 text-sm font-semibold " + (puzzleChoice === choice ? (choice === activePuzzle.answer ? "correct" : "incorrect") : "")}>{choice}</button>)}
-            </div>
-            {puzzleChoice !== null && <p className={"mt-3 rounded-lg p-2 text-xs leading-5 " + (puzzleChoice === activePuzzle.answer ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800")}>{puzzleChoice === activePuzzle.answer ? "Brilliant! That's correct. 🎉" : "Not quite — have another look."} {activePuzzle.hint}</p>}
-            <button onClick={() => { setPuzzleIndex((current) => ((current + 1) % puzzles.length) as 0 | 1 | 2); setPuzzleChoice(null); }} className="game-next mt-4 w-full rounded-xl px-3 py-2 text-sm font-semibold text-white">Next puzzle →</button>
-          </div>
-          <div className="game-card jigsaw-card rounded-2xl border p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-sky-700">Jigsaw studio</span>
-              <span className="text-lg">🧩</span>
-            </div>
-            <h3 className="mt-3 font-semibold">Piece it together</h3>
-            <p className="mt-1 text-xs leading-5 text-black/50">Tap one tile, then another to swap them. Rebuild the picture!</p>
-            <div className="mt-3 flex items-center justify-between text-[11px] text-black/50">
-              <span>{jigsawMoves} moves</span><span>{jigsawSolved ? "Picture complete!" : "3 × 3 picture puzzle"}</span>
-            </div>
-            <div className="jigsaw-board mt-2 grid grid-cols-3 gap-1.5" aria-label="Interactive 3 by 3 jigsaw puzzle">
-              {jigsawTiles.map((tile, position) => <button key={position} type="button" aria-label={"Puzzle tile " + (position + 1)} aria-pressed={jigsawSelected === position} onClick={() => selectJigsawTile(position)} className={"jigsaw-tile relative flex aspect-square items-center justify-center overflow-hidden rounded-xl text-2xl sm:text-3xl " + (jigsawSelected === position ? "jigsaw-selected" : "")} style={{ background: "linear-gradient(145deg," + jigsawColors[tile] + ",#ffffff)" }}>
-                <span className="drop-shadow-sm">{jigsawArt[0][tile]}</span>
-                <span className="absolute bottom-1 right-1 rounded-md bg-white/65 px-1 text-[9px] font-bold text-slate-600">{tile + 1}</span>
-              </button>)}
-            </div>
-            {jigsawSolved && <p className="mt-3 rounded-xl bg-emerald-50 p-2 text-xs font-semibold text-emerald-700">Amazing! You rebuilt the picture in {jigsawMoves} moves. 🎉</p>}
-            <button type="button" onClick={shuffleJigsaw} className="game-next mt-3 w-full rounded-xl px-3 py-2 text-sm font-semibold text-white">Shuffle puzzle ↻</button>
-          </div>
-          <div className="game-card rounded-2xl border p-4">
-            <div className="flex items-center gap-2"><span className="text-xl">🎨</span><span className="text-xs font-semibold uppercase tracking-wider text-fuchsia-700">Focus reset</span></div>
-            <p className="mt-2 text-sm font-medium">Give your mind a 20-second reset.</p>
-            <p className="mt-1 text-xs leading-5 text-black/50">Look away from the screen, take a slow breath, then come back with fresh eyes.</p>
-            <div className="mt-3 flex gap-1"><span className="h-2 flex-1 rounded-full bg-violet-300"/><span className="h-2 flex-1 rounded-full bg-fuchsia-300"/><span className="h-2 flex-1 rounded-full bg-sky-300"/><span className="h-2 flex-1 rounded-full bg-amber-300"/></div>
-          </div>
+        <aside className="brain-games">
+          <button type="button" onClick={() => { setShowGames(true); setActiveGame("choose"); }} className="game-launcher w-full rounded-2xl p-5 text-left">
+            <span className="game-launcher-icon">🧩</span>
+            <span className="mt-3 block text-[10px] font-bold uppercase tracking-[.2em] text-violet-700">Mind playground</span>
+            <span className="mt-1 block text-base font-semibold text-slate-900">Take a brain break</span>
+            <span className="mt-1 block text-xs leading-5 text-slate-500">A few playful puzzles, whenever you want one.</span>
+            <span className="mt-3 inline-flex items-center gap-2 text-xs font-semibold text-violet-700">Explore games <span aria-hidden="true">→</span></span>
+          </button>
         </aside>
       </div>
+      {showGames && <div className="game-overlay fixed inset-0 z-50 grid place-items-center p-4" role="dialog" aria-modal="true" aria-label="Mind playground">
+        <div className="game-modal w-full max-w-3xl overflow-hidden rounded-3xl">
+          <div className="flex items-center justify-between border-b border-violet-100 px-5 py-4 sm:px-7">
+            <div><p className="text-[10px] font-bold uppercase tracking-[.2em] text-violet-600">Mind playground</p><h2 className="mt-1 text-xl font-semibold">Choose your brain break</h2></div>
+            <button type="button" onClick={() => setShowGames(false)} aria-label="Close games" className="game-close">×</button>
+          </div>
+          {activeGame === "choose" ? <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-7">
+            <button type="button" onClick={() => setActiveGame("iq")} className="game-picker game-picker-iq rounded-2xl p-5 text-left"><span className="text-3xl">🔮</span><h3 className="mt-3 font-semibold">Daily IQ spark</h3><p className="mt-1 text-sm text-slate-600">Crack number patterns and test your logic.</p><span className="mt-4 block text-xs font-semibold text-violet-700">Play IQ puzzle →</span></button>
+            <button type="button" onClick={() => { setActiveGame("jigsaw"); shuffleJigsaw(jigsawLevel); }} className="game-picker game-picker-jigsaw rounded-2xl p-5 text-left"><span className="text-3xl">🧩</span><h3 className="mt-3 font-semibold">Jigsaw studio</h3><p className="mt-1 text-sm text-slate-600">Drag and fit picture pieces across three levels.</p><span className="mt-4 block text-xs font-semibold text-sky-700">Play jigsaw →</span></button>
+          </div> : activeGame === "iq" ? <div className="p-5 sm:p-7">
+            <button type="button" onClick={() => setActiveGame("choose")} className="mb-4 text-xs font-semibold text-violet-700">← All games</button>
+            <div className="mx-auto max-w-md rounded-2xl bg-gradient-to-br from-violet-50 via-fuchsia-50 to-sky-50 p-6 text-center"><p className="text-xs font-bold uppercase tracking-wider text-violet-700">Daily IQ spark</p><h3 className="mt-3 text-lg font-semibold">{activePuzzle.prompt}</h3><p className="mt-4 rounded-xl bg-white/80 p-4 text-xl font-bold tracking-widest text-violet-950">{activePuzzle.sequence}</p><div className="mt-4 grid grid-cols-2 gap-3">{activePuzzle.choices.map((choice) => <button key={choice} type="button" onClick={() => setPuzzleChoice(choice)} className={"game-choice rounded-xl border px-3 py-3 text-sm font-semibold " + (puzzleChoice === choice ? (choice === activePuzzle.answer ? "correct" : "incorrect") : "")}>{choice}</button>)}</div>{puzzleChoice !== null && <p className="mt-4 text-sm">{puzzleChoice === activePuzzle.answer ? "Brilliant! That's correct. 🎉" : "Not quite — try again."} {activePuzzle.hint}</p>}<button type="button" onClick={() => { setPuzzleIndex((current) => ((current + 1) % puzzles.length) as 0 | 1 | 2); setPuzzleChoice(null); }} className="game-next mt-5 rounded-xl px-5 py-3 text-sm font-semibold text-white">Next puzzle →</button></div>
+          </div> : <div className="p-5 sm:p-7">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><button type="button" onClick={() => setActiveGame("choose")} className="text-xs font-semibold text-violet-700">← All games</button><div className="flex gap-2">{jigsawLevels.map((level,index) => <button type="button" key={level.name} onClick={() => shuffleJigsaw(index)} className={"rounded-full px-3 py-2 text-xs font-semibold " + (jigsawLevel === index ? "bg-violet-600 text-white" : "bg-violet-50 text-violet-700")}>{level.name}</button>)}</div></div>
+            <div className="mx-auto max-w-md"><div className="mb-3 flex items-center justify-between text-xs text-slate-500"><span>{currentJigsaw.name}</span><span>{jigsawMoves} moves {jigsawSolved ? "· Completed!" : "· Drag pieces to swap"}</span></div><div className="jigsaw-board grid grid-cols-3 gap-2 rounded-2xl p-3">{jigsawTiles.map((tile,position) => <div key={position} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); const from = Number(event.dataTransfer.getData("text/plain")); if (Number.isInteger(from)) swapJigsawTiles(from,position); setJigsawDragIndex(null); }} className="jigsaw-slot relative aspect-square"><button type="button" draggable={!jigsawSolved} onDragStart={(event) => { setJigsawDragIndex(position); event.dataTransfer.setData("text/plain",String(position)); event.dataTransfer.effectAllowed="move"; }} onDragEnd={() => setJigsawDragIndex(null)} onClick={() => selectJigsawTile(position)} aria-label={"Move puzzle piece " + (tile+1)} className={"jigsaw-piece h-full w-full " + (jigsawSelected === position ? "piece-selected " : "") + (jigsawDragIndex === position ? "piece-dragging" : "")}><span className="text-3xl sm:text-4xl">{currentJigsaw.pieces[tile]}</span><span className="absolute bottom-1 right-2 text-[9px] font-bold text-slate-500/70">{tile+1}</span></button></div>)}</div>{jigsawSolved && <p className="mt-4 rounded-xl bg-emerald-50 p-3 text-center text-sm font-semibold text-emerald-700">Picture complete! Beautifully done. 🎉</p>}<div className="mt-4 flex justify-center gap-3"><button type="button" onClick={() => shuffleJigsaw()} className="game-next rounded-xl px-5 py-3 text-sm font-semibold text-white">Shuffle pieces ↻</button><button type="button" onClick={() => { setJigsawTiles([0,1,2,3,4,5,6,7,8]); setJigsawMoves(0); setJigsawSolved(true); setJigsawSelected(null); }} className="rounded-xl border border-violet-200 px-5 py-3 text-sm font-semibold text-violet-700">Show solution</button></div></div>
+          </div>}
+        </div>
+      </div>}
       {notice && <div role="status" className="fixed bottom-4 left-1/2 max-w-[90vw] -translate-x-1/2 rounded-xl bg-ink px-4 py-3 text-sm text-white shadow-xl">
         {notice}<button className="ml-4 text-white/60" onClick={() => setNotice("")}>×</button>
       </div>}
