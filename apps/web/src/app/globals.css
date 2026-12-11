@@ -269,3 +269,17 @@ button, input { font: inherit; }
 @media (max-width:640px) {
   .quick-prompt { font-size:10px;padding:7px 9px; }
 }
+
+
+/* Clear hierarchy for structured AI answers. */
+.markdown-answer { color:#29243a; font-size:14px; line-height:1.8; overflow-wrap:anywhere; }
+.markdown-answer h3 {
+  margin-top:1.35rem; margin-bottom:.35rem; padding-left:.75rem;
+  border-left:3px solid #a78bfa; color:#4c1d95;
+  font-size:1rem; line-height:1.5; font-weight:750;
+}
+.markdown-answer p { margin:.55rem 0; }
+.markdown-answer ul,.markdown-answer ol { margin:.55rem 0 .8rem; padding-left:1.45rem; }
+.markdown-answer li { padding-left:.15rem; margin:.25rem 0; }
+.markdown-answer strong { color:#4c1d95; font-weight:700; }
+.markdown-answer em { color:#5b556b; }
