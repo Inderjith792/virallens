@@ -95,6 +95,39 @@ export default function Home() {
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const [puzzleIndex, setPuzzleIndex] = useState<0 | 1 | 2>(0);
   const [puzzleChoice, setPuzzleChoice] = useState<number | null>(null);
+  const [jigsawTiles, setJigsawTiles] = useState<number[]>([2, 0, 1, 3, 4, 5, 6, 7, 8]);
+  const [jigsawSelected, setJigsawSelected] = useState<number | null>(null);
+  const [jigsawMoves, setJigsawMoves] = useState(0);
+  const [jigsawSolved, setJigsawSolved] = useState(false);
+  const jigsawArt = [
+    ["☁️", "🌤️", "☁️", "🌿", "🌞", "🌿", "🌲", "⛰️", "🌲"],
+    ["🌊", "🌊", "🐚", "🌊", "🏝️", "🌊", "🐠", "🌊", "🪸"],
+    ["🌌", "✨", "🌙", "🏔️", "❄️", "🏔️", "🌲", "❄️", "🌲"]
+  ] as const;
+  const jigsawColors = ["#c4b5fd", "#f9a8d4", "#93c5fd", "#a7f3d0", "#fde68a", "#fda4af", "#67e8f9", "#c4b5fd", "#86efac"] as const;
+  const shuffleJigsaw = () => {
+    const next = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+    for (let i = next.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [next[i], next[j]] = [next[j]!, next[i]!];
+    }
+    if (next.every((tile, index) => tile === index)) [next[0], next[1]] = [next[1]!, next[0]!];
+    setJigsawTiles(next);
+    setJigsawSelected(null);
+    setJigsawMoves(0);
+    setJigsawSolved(false);
+  };
+  const selectJigsawTile = (index: number) => {
+    if (jigsawSolved) return;
+    if (jigsawSelected === null) { setJigsawSelected(index); return; }
+    if (jigsawSelected === index) { setJigsawSelected(null); return; }
+    const next = [...jigsawTiles];
+    [next[jigsawSelected], next[index]] = [next[index]!, next[jigsawSelected]!];
+    setJigsawTiles(next);
+    setJigsawMoves((moves) => moves + 1);
+    setJigsawSelected(null);
+    setJigsawSolved(next.every((tile, position) => tile === position));
+  };
   const puzzles = [{ prompt: "What comes next?", sequence: "2 · 4 · 8 · 16 · ?", choices: [24,30,32,36], answer: 32, hint: "Each number doubles." }, { prompt: "Find the missing number", sequence: "3 · 6 · 11 · 18 · ?", choices: [25,26,27,28], answer: 27, hint: "Add 3, then 5, then 7, then 9." }, { prompt: "Complete the pattern", sequence: "1 · 1 · 2 · 3 · 5 · ?", choices: [6,7,8,9], answer: 8, hint: "Add the previous two numbers." }] as const;
   const activePuzzle = puzzles[puzzleIndex];
   const isPlatformOwner = user?.email?.toLowerCase() === "indru.01@gmail.com";
@@ -478,6 +511,25 @@ export default function Home() {
             </div>
             {puzzleChoice !== null && <p className={"mt-3 rounded-lg p-2 text-xs leading-5 " + (puzzleChoice === activePuzzle.answer ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800")}>{puzzleChoice === activePuzzle.answer ? "Brilliant! That's correct. 🎉" : "Not quite — have another look."} {activePuzzle.hint}</p>}
             <button onClick={() => { setPuzzleIndex((current) => ((current + 1) % puzzles.length) as 0 | 1 | 2); setPuzzleChoice(null); }} className="game-next mt-4 w-full rounded-xl px-3 py-2 text-sm font-semibold text-white">Next puzzle →</button>
+          </div>
+          <div className="game-card jigsaw-card rounded-2xl border p-4">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wider text-sky-700">Jigsaw studio</span>
+              <span className="text-lg">🧩</span>
+            </div>
+            <h3 className="mt-3 font-semibold">Piece it together</h3>
+            <p className="mt-1 text-xs leading-5 text-black/50">Tap one tile, then another to swap them. Rebuild the picture!</p>
+            <div className="mt-3 flex items-center justify-between text-[11px] text-black/50">
+              <span>{jigsawMoves} moves</span><span>{jigsawSolved ? "Picture complete!" : "3 × 3 picture puzzle"}</span>
+            </div>
+            <div className="jigsaw-board mt-2 grid grid-cols-3 gap-1.5" aria-label="Interactive 3 by 3 jigsaw puzzle">
+              {jigsawTiles.map((tile, position) => <button key={position} type="button" aria-label={"Puzzle tile " + (position + 1)} aria-pressed={jigsawSelected === position} onClick={() => selectJigsawTile(position)} className={"jigsaw-tile relative flex aspect-square items-center justify-center overflow-hidden rounded-xl text-2xl sm:text-3xl " + (jigsawSelected === position ? "jigsaw-selected" : "")} style={{ background: "linear-gradient(145deg," + jigsawColors[tile] + ",#ffffff)" }}>
+                <span className="drop-shadow-sm">{jigsawArt[0][tile]}</span>
+                <span className="absolute bottom-1 right-1 rounded-md bg-white/65 px-1 text-[9px] font-bold text-slate-600">{tile + 1}</span>
+              </button>)}
+            </div>
+            {jigsawSolved && <p className="mt-3 rounded-xl bg-emerald-50 p-2 text-xs font-semibold text-emerald-700">Amazing! You rebuilt the picture in {jigsawMoves} moves. 🎉</p>}
+            <button type="button" onClick={shuffleJigsaw} className="game-next mt-3 w-full rounded-xl px-3 py-2 text-sm font-semibold text-white">Shuffle puzzle ↻</button>
           </div>
           <div className="game-card rounded-2xl border p-4">
             <div className="flex items-center gap-2"><span className="text-xl">🎨</span><span className="text-xs font-semibold uppercase tracking-wider text-fuchsia-700">Focus reset</span></div>
