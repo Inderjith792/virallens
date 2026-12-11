@@ -101,7 +101,7 @@ function buildExtractiveSummary(passages: Array<{
   content: string; page_number: number; document_name: string; chunk_id: string; document_id: string; version: number; rank?: number;
 }>) {
   const candidates = passages.flatMap((passage) => passage.content
-    .split(/(?<=[.!?])\\s+|\\n+/)
+    .split(/(?<=[.!?])\s+|\n+/)
     .map((sentence) => sentence.trim())
     .filter((sentence) => sentence.length >= 45)
     .map((sentence) => ({ sentence, passage })));
@@ -121,11 +121,11 @@ function buildExtractiveSummary(passages: Array<{
     answer: [
       "Extractive overview based on the selected document (source wording preserved):",
       ...selected.map(({ sentence, passage }, index) =>
-        "\\n" + (index + 1) + ". “" + sentence + "” — " + passage.document_name +
+        "\n" + (index + 1) + ". “" + sentence + "” — " + passage.document_name +
         ", page " + passage.page_number + ", version " + passage.version
       ),
       "\\nThis is an extractive overview, not an AI-generated interpretation."
-    ].join("\\n"),
+    ].join("\n"),
     insufficientEvidence: false,
     citations: selected.map(({ sentence, passage }) => ({
       documentId: passage.document_id, documentName: passage.document_name, version: passage.version,
