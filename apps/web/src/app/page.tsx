@@ -509,7 +509,7 @@ export default function Home() {
               <div><div className="text-3xl">⌕</div><h2 className="mt-3 font-medium">What would you like to understand?</h2><p className="mt-2 text-sm text-black/45">Select documents and ask a question about their contents.</p></div>
             </div>}
             {messages.map((message, index) => (
-              <article key={index} className={message.role === "user" ? "ml-auto max-w-[85%] rounded-2xl bg-ink p-4 text-sm text-white" : "max-w-[90%] rounded-2xl bg-stone-50 p-4 text-sm"}>
+              <article key={index} className={message.role === "user" ? "chat-user-message ml-auto max-w-[85%] rounded-2xl bg-ink p-4 text-sm text-white" : "max-w-[90%] rounded-2xl bg-stone-50 p-4 text-sm"}>
                 {message.role === "assistant" && <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-black/35">ViralLens</p>}
                 <MarkdownAnswer content={message.content} citations={message.citations ?? []} />
                 {message.insufficientEvidence && <p className="mt-3 text-xs text-amber-700">Insufficient evidence in selected sources.</p>}
