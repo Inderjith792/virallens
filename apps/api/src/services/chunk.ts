@@ -162,7 +162,7 @@ export function buildEvidenceAnswer(question: string, passages: Array<{
     "I found the following relevant evidence in your documents:",
     ...selected.map((item, index) => {
       const quote = item.best.slice(0, 2).map((entry) => entry.sentence).join(" ");
-      return "\n" + (index + 1) + ". “" + quote + "” [" + (index + 1) + "]\n   — " + item.passage.document_name + ", page " + item.passage.page_number + ", version " + item.passage.version;
+      return "\n" + (index + 1) + ". “" + quote + "”\n   — " + item.passage.document_name + ", page " + item.passage.page_number + ", version " + item.passage.version;
     }),
     "\nThese are source excerpts, not an interpretation of the document. Review the cited passages before making a decision."
   ].join("\n");
