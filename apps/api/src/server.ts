@@ -59,7 +59,10 @@ export function createApp() {
   // the standard Next.js origins so a stale/missing WEB_URL cannot break the app.
   const configuredOrigins = (process.env.WEB_URL ?? "")
     .split(",")
-    .map((origin) => origin.trim().replace(/\\/$/, ""))
+    .map((origin) => {
+      const value = origin.trim();
+      return value.endsWith("/") ? value.slice(0, -1) : value;
+    })
     .filter(Boolean);
   const localDevelopmentOrigins = process.env.NODE_ENV === "production"
     ? []
