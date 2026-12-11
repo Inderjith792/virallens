@@ -74,6 +74,7 @@ export default function Home() {
   const [aiBusy, setAiBusy] = useState(false);
   const [availableModels, setAvailableModels] = useState<Array<{ value: string; label: string }>>([]);
   const [modelsBusy, setModelsBusy] = useState(false);
+  const isPlatformOwner = user?.email?.toLowerCase() === "indru.01@gmail.com";
 
   const getToken = useCallback(async () => {
     if (!supabase) throw new Error("Supabase is not configured.");
@@ -121,7 +122,7 @@ export default function Home() {
 
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || user.email?.toLowerCase() !== "indru.01@gmail.com") { setShowAiSettings(false); return; }
     void apiRequest("/api/ai/settings").then((data) => {
       const settings = data?.settings as AiSettings;
       if (settings) { setAiSettings(settings); setAiProvider(settings.provider); setAiModel(settings.model); }
@@ -321,20 +322,20 @@ export default function Home() {
         <strong className="brand-mark"><span className="brand-orb">V</span> ViralLens</strong>
         <div className="flex items-center gap-4 text-xs text-black/50">
           <span>{user.email}</span>
-          <button className="settings-trigger rounded-lg border px-3 py-2" onClick={() => setShowAiSettings((value) => !value)}>{aiSettings.configured ? "✦ AI connected · Settings" : "✦ Connect AI"}</button>
+          {isPlatformOwner && <button className="settings-trigger rounded-lg border px-3 py-2" onClick={() => setShowAiSettings((value) => !value)}>{aiSettings.configured ? "✦ Platform AI · Settings" : "✦ Configure Platform AI"}</button>}
           <button className="rounded-lg border px-3 py-2" onClick={() => void supabase?.auth.signOut()}>Sign out</button>
         </div>
       </header>
 
-      {showAiSettings && <section className="settings-panel mx-auto mt-5 max-w-7xl rounded-2xl border p-5">
-        <div className="flex items-center justify-between gap-3"><div><h2 className="font-semibold">Your AI provider</h2><p className="mt-1 text-xs text-black/50">Connect your own API key. It is encrypted before being stored and never sent to the browser again.</p></div><span className={aiSettings.configured ? "rounded-full bg-emerald-50 px-3 py-1 text-xs text-emerald-700" : "rounded-full bg-amber-50 px-3 py-1 text-xs text-amber-700"}>{aiSettings.configured ? "Connected" : "Evidence-only mode"}</span></div>
+      {isPlatformOwner && showAiSettings && <section className="settings-panel mx-auto mt-5 max-w-7xl rounded-2xl border p-5">
+        <div className="flex items-center justify-between gap-3"><div><h2 className="font-semibold">Platform AI engine</h2><p className="mt-1 text-xs text-black/50">Configure the shared ViralLens AI engine. All users use this centrally managed provider; credentials remain server-side and encrypted.</p></div><span className={aiSettings.configured ? "rounded-full bg-emerald-50 px-3 py-1 text-xs text-emerald-700" : "rounded-full bg-amber-50 px-3 py-1 text-xs text-amber-700"}>{aiSettings.configured ? "Connected" : "Evidence-only mode"}</span></div>
         <div className="mt-4 grid gap-3 md:grid-cols-3">
           <label className="text-xs font-medium">Provider<select className="mt-2 w-full rounded-xl border p-3 text-sm" value={aiProvider} onChange={(event) => { const value = event.target.value as AiProvider; setAiProvider(value); setAiModel(""); setAvailableModels([]); }}>{/* provider options */}<option value="groq">Groq</option><option value="openai">OpenAI</option><option value="gemini">Google Gemini</option><option value="anthropic">Anthropic Claude</option></select></label>
           <label className="text-xs font-medium">Available model<select className="mt-2 w-full rounded-xl border p-3 text-sm" value={aiModel} onChange={(event) => setAiModel(event.target.value)} disabled={!availableModels.length || modelsBusy}><option value="">{modelsBusy ? "Loading models…" : "Refresh models to load options"}</option>{availableModels.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
-          <label className="text-xs font-medium">API key<input className="mt-2 w-full rounded-xl border p-3 text-sm" type="password" autoComplete="new-password" placeholder={aiSettings.configured ? "Enter a new key to replace saved key" : "Paste your API key"} value={aiKey} onChange={(event) => setAiKey(event.target.value)} /></label>
+          <label className="text-xs font-medium">API key<input className="mt-2 w-full rounded-xl border p-3 text-sm" type="password" autoComplete="new-password" placeholder="Platform provider API key" value={aiKey} onChange={(event) => setAiKey(event.target.value)} /></label>
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-2"><button disabled={modelsBusy || (!aiKey.trim() && !aiSettings.configured)} onClick={() => void refreshAiModels()} className="rounded-xl border px-4 py-2 text-sm disabled:opacity-40">{modelsBusy ? "Loading models…" : "Refresh available models"}</button><button disabled={aiBusy || !aiModel || (!aiKey.trim() && (!aiSettings.configured || aiSettings.provider !== aiProvider))} onClick={() => void saveAiSettings()} className="rounded-xl bg-ink px-4 py-2 text-sm text-white disabled:opacity-40">{aiBusy ? "Please wait…" : "Save provider"}</button><button disabled={aiBusy || !aiSettings.configured} onClick={() => void testAiSettings()} className="rounded-xl border px-4 py-2 text-sm disabled:opacity-40">Test connection</button><button disabled={aiBusy || !aiSettings.configured} onClick={() => void removeAiSettings()} className="rounded-xl border px-4 py-2 text-sm text-rose-600 disabled:opacity-40">Remove key</button></div>
-        <p className="mt-3 text-[11px] text-black/45">Models are fetched directly from your selected provider using your API key. Only compatible text-generation models are shown. Your key is encrypted at rest.</p>
+        <p className="mt-3 text-[11px] text-black/45">Models are fetched from the selected provider. The encrypted platform key is used by ViralLens for every user.</p>
       </section>}
       <div className="mx-auto grid max-w-7xl gap-6 p-5 lg:grid-cols-[340px_1fr]">
         <aside className="workspace-panel rounded-2xl border p-5">
