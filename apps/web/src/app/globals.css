@@ -283,3 +283,15 @@ button, input { font: inherit; }
 .markdown-answer li { padding-left:.15rem; margin:.25rem 0; }
 .markdown-answer strong { color:#4c1d95; font-weight:700; }
 .markdown-answer em { color:#5b556b; }
+
+
+/* User bubbles use a dark surface: keep every Markdown element high-contrast. */
+.chat-user-message,
+.chat-user-message .markdown-answer,
+.chat-user-message .markdown-answer p,
+.chat-user-message .markdown-answer li,
+.chat-user-message .markdown-answer span,
+.chat-user-message .markdown-answer em { color:#fff !important; }
+.chat-user-message .markdown-answer strong,
+.chat-user-message .markdown-answer h3 { color:#fff !important; }
+.chat-user-message .markdown-answer h3 { border-left-color:rgba(255,255,255,.65); }
