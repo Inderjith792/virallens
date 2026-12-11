@@ -83,7 +83,7 @@ button, input { font: inherit; }
 /* Quiet, opt-in game launcher: the games stay out of the document workflow until opened. */
 .game-launcher { display:block; border:1px solid rgba(139,92,246,.16); background:rgba(255,255,255,.78); box-shadow:0 8px 28px rgba(61,45,98,.045); transition:transform .2s,box-shadow .2s,border-color .2s; }
 .game-launcher:hover { transform:translateY(-2px); border-color:rgba(139,92,246,.35); box-shadow:0 14px 32px rgba(124,58,237,.1); }
-.game-launcher-icon { display:grid; width:46px;height:46px;place-items:center;border-radius:15px;background:linear-gradient(135deg,#ede9fe,#fce7f3 55%,#e0f2fe);font-size:25px; }
+.game-launcher-icon { display:grid; width:46px;height:46px;place-items:center;border-radius:15px;background:linear-gradient(135deg,#f9a8d4 0%,#c4b5fd 34%,#86efac 68%,#a5f3fc 100%);border:1px solid rgba(255,255,255,.95);box-shadow:0 5px 14px rgba(124,58,237,.16),inset 0 1px 0 rgba(255,255,255,.85);font-size:25px; }
 .game-overlay { background:rgba(28,20,48,.42);backdrop-filter:blur(10px);animation:panel-enter .2s ease both; }
 .game-modal { background:rgba(255,255,255,.97);box-shadow:0 28px 90px rgba(35,20,65,.25);animation:message-enter .25s cubic-bezier(.2,.8,.2,1) both; }
 .game-close { display:grid;width:36px;height:36px;place-items:center;border-radius:50%;background:#f5f3ff;color:#6d28d9;font-size:24px;transition:transform .2s,background .2s; }
