@@ -294,6 +294,15 @@ export function createApp() {
     } catch (error) { next(error); }
   });
 
+  app.delete("/api/ai/settings", auth, async (req: UserRequest, res, next) => {
+    try {
+      if (!requirePlatformOwner(req, res)) return;
+      const { error } = await platformAdmin().from("platform_ai_settings").delete().eq("id", 1);
+      if (error) throw error;
+      res.json({ settings: { configured: false } });
+    } catch (error) { next(error); }
+  });
+
   app.post("/api/ai/test", auth, async (req: UserRequest, res, next) => {
     try {
       if (!requirePlatformOwner(req, res)) return;
