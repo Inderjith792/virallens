@@ -73,10 +73,41 @@ async function pollOnce() {
   try {
     await processJob(job);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown ingestion failure";
-    console.error(JSON.stringify({ event: "ingestion_failed", jobId: job.job_id, attempt: job.attempt, message }));
-    const { error: failError } = await supabase.rpc("fail_document_ingestion_job", { target_job_id: job.job_id, target_worker_id: workerId, error_message: message });
-    if (failError) throw failError;
+    // Supabase, PDF.js, and browser-compatible libraries may throw plain objects
+    // rather than Error instances. Preserve their structured details instead of
+    // replacing the actual failure with the unhelpful "Unknown ingestion failure".
+    const errorDetails = error instanceof Error
+      ? { name: error.name, message: error.message, stack: error.stack }
+      : error && typeof error === "object"
+        ? error as Record<string, unknown>
+        : { thrownValue: String(error) };
+    const message = typeof errorDetails.message === "string"
+      ? errorDetails.message
+      : JSON.stringify(errorDetails);
+    console.error(JSON.stringify({
+      event: "ingestion_failed",
+      jobId: job.job_id,
+      documentId: job.document_id,
+      versionId: job.version_id,
+      attempt: job.attempt,
+      error: errorDetails
+    }));
+    const { error: failError } = await supabase.rpc("fail_document_ingestion_job", {
+      target_job_id: job.job_id,
+      target_worker_id: workerId,
+      error_message: message.slice(0, 2000)
+    });
+    if (failError) {
+      console.error(JSON.stringify({
+        event: "ingestion_failure_recording_failed",
+        jobId: job.job_id,
+        code: failError.code,
+        message: failError.message,
+        details: failError.details,
+        hint: failError.hint
+      }));
+      throw failError;
+    }
   }
   return true;
 }
