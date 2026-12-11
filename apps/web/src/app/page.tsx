@@ -30,12 +30,12 @@ function MarkdownAnswer({ content }: { content: string }) {
     const heading = line.match(/^#{1,3}\\s+(.+)$/);
     const bullet = line.match(/^[-*]\\s+(.+)$/);
     const numbered = line.match(/^\\d+[.)]\\s+(.+)$/);
-    if (heading) blocks.push({ type: "heading", lines: [heading[1]] });
+    if (heading) blocks.push({ type: "heading", lines: [heading[1] ?? line] });
     else if (bullet || numbered) {
       const ordered = !!numbered;
       const previous = blocks[blocks.length - 1];
-      if (previous?.type === "list" && previous.ordered === ordered) previous.lines.push((bullet ?? numbered)![1]);
-      else blocks.push({ type: "list", lines: [(bullet ?? numbered)![1]], ordered });
+      if (previous?.type === "list" && previous.ordered === ordered) previous.lines.push(((bullet ?? numbered)?.[1] ?? line));
+      else blocks.push({ type: "list", lines: [((bullet ?? numbered)?.[1] ?? line)], ordered });
     } else {
       const previous = blocks[blocks.length - 1];
       if (previous?.type === "paragraph") previous.lines.push(line);
