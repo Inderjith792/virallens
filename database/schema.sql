@@ -105,7 +105,7 @@ as $
       nullif(trim(query_text), '') is null
       or to_tsvector('english', c.content) @@ websearch_to_tsquery('english', query_text)
     )
-  order by rank desc, c.page_number asc, c.chunk_id asc
+  order by rank desc, c.page_number asc, c.id asc
   limit greatest(1, least(match_count, 30));
 $;
 
