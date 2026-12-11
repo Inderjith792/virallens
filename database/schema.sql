@@ -60,8 +60,14 @@ create policy "owners manage versions" on public.document_versions for all
   using (exists (select 1 from public.documents d where d.id = document_id and d.owner_id = auth.uid()))
   with check (exists (select 1 from public.documents d where d.id = document_id and d.owner_id = auth.uid()));
 drop policy if exists "owners manage chunks" on public.document_chunks;
-create policy "owners manage chunks" on public.document_chunks for all
-  using (owner_id = auth.uid()) with check (owner_id = auth.uid());
+drop policy if exists "owners read chunks" on public.document_chunks;
+create policy "owners read chunks" on public.document_chunks for select to authenticated
+  using (
+    owner_id = auth.uid()
+    and exists (select 1 from public.documents d where d.id = document_chunks.document_id and d.owner_id = auth.uid())
+  );
+revoke insert, update, delete on public.document_chunks from anon, authenticated;
+grant select on public.document_chunks to authenticated;
 
 create or replace function public.search_document_chunks(
   query_text text,
