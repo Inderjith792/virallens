@@ -387,7 +387,7 @@ export function createApp() {
         if (provider === "gemini") return (item.supportedGenerationMethods ?? []).includes("generateContent");
         if (provider === "anthropic") return !item.type || item.type === "model";
         return !/(embed|whisper|dall-e|moderation|tts|transcri|realtime|audio|image)/i.test(id);
-      }).map((item: any) => ({ value: String(item.name ?? item.id).replace(/^models\\//, ""), label: String(item.displayName ?? item.id ?? item.name).replace(/^models\\//, "") }));
+      }).map((item: any) => ({ value: String(item.name ?? item.id).replace(/^models\//, ""), label: String(item.displayName ?? item.id ?? item.name).replace(/^models\//, "") }));
       res.json({ provider, models, count: models.length, fetchedAt: new Date().toISOString() });
     } catch (error) { next(error); }
   });
