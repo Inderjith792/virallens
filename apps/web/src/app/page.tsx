@@ -18,7 +18,7 @@ function renderInlineMarkdown(
   citations: Citation[] = [],
   onCitationClick?: (index: number) => void
 ) {
-  return value.split(/(\\[S\\d+\\]|\\*\\*[^*]+\\*\\*|\\*[^*]+\\*)/g).map((part, index) => {
+  return value.replace(/\\[S\\d+\\]/g, "").split(/(\\*\\*[^*]+\\*\\*|\\*[^*]+\\*)/g).map((part, index) => {
     const sourceMatch = part.match(/^\\[S(\\d+)\\]$/);
     if (sourceMatch) {
       const citationIndex = Number(sourceMatch[1]) - 1;
