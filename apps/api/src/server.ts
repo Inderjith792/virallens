@@ -115,6 +115,102 @@ export function createApp() {
     } catch (error) { next(error); }
   });
 
+  // Large PDFs are uploaded directly to private Supabase Storage so they do not
+  // pass through Vercel's serverless request-body limit.
+  app.post("/api/documents/upload-intent", auth, uploadLimiter, async (req: UserRequest, res, next) => {
+    try {
+      const name = String(req.body?.name ?? "").replace(/[\\/]/g, "_").trim().slice(0, 180);
+      const size = Number(req.body?.size);
+      const documentId = req.body?.documentId ? String(req.body.documentId) : randomUUID();
+      if (!name || !name.toLowerCase().endsWith(".pdf") || !Number.isSafeInteger(size) || size < 1 || size > Number(process.env.MAX_UPLOAD_BYTES ?? 25 * 1024 * 1024)) {
+        return res.status(400).json({ error: { code: "INVALID_UPLOAD", message: "Choose a PDF within the configured upload limit." } });
+      }
+      const owner = req.userId!;
+      if (req.body?.documentId) {
+        const { data: document, error } = await req.supabase!.from("documents").select("id,status").eq("id", documentId).single();
+        if (error || !document) return res.status(404).json({ error: { code: "NOT_FOUND", message: "Document not found." } });
+        if (document.status === "deleting") return res.status(409).json({ error: { code: "DOCUMENT_DELETING", message: "This document is being deleted and cannot accept a new version." } });
+      } else {
+        const { count, error } = await req.supabase!.from("documents").select("id", { count: "exact", head: true });
+        if (error) throw error;
+        if ((count ?? 0) >= Number(process.env.MAX_DOCUMENTS_PER_USER ?? 100)) {
+          return res.status(429).json({ error: { code: "DOCUMENT_QUOTA", message: "Your workspace has reached its document limit." } });
+        }
+      }
+      const storageKey = req.body?.documentId
+        ? `${owner}/${documentId}/${randomUUID()}.pdf`
+        : `${owner}/${documentId}/v1.pdf`;
+      res.json({ documentId, storageKey, name, size });
+    } catch (error) { next(error); }
+  });
+
+  app.post("/api/documents/complete-upload", auth, uploadLimiter, async (req: UserRequest, res, next) => {
+    const storageKey = String(req.body?.storageKey ?? "");
+    const documentId = String(req.body?.documentId ?? "");
+    const name = String(req.body?.name ?? "").replace(/[\\/]/g, "_").trim().slice(0, 180);
+    const sha256 = String(req.body?.sha256 ?? "").toLowerCase();
+    let versionId: string | undefined;
+    let createdDocument = false;
+    try {
+      const owner = req.userId!;
+      if (!documentId || !name || !/^[a-f0-9]{64}$/.test(sha256) || !storageKey.startsWith(`${owner}/${documentId}/`) || !storageKey.endsWith(".pdf")) {
+        return res.status(400).json({ error: { code: "INVALID_UPLOAD", message: "The uploaded PDF metadata is invalid." } });
+      }
+      const { data: file, error: downloadError } = await req.supabase!.storage.from(bucket).download(storageKey);
+      if (downloadError || !file) throw downloadError ?? new Error("Uploaded PDF could not be verified in private storage.");
+      const buffer = Buffer.from(await file.arrayBuffer());
+      if (buffer.length > Number(process.env.MAX_UPLOAD_BYTES ?? 25 * 1024 * 1024)) throw new Error("The uploaded PDF exceeds the configured size limit.");
+      if (!buffer.subarray(0, 1024).toString("latin1").includes("%PDF-")) throw new Error("The uploaded file is not a valid PDF.");
+      const actualHash = createHash("sha256").update(buffer).digest("hex");
+      if (actualHash !== sha256) throw new Error("The uploaded PDF failed its integrity check.");
+
+      const isFirstVersion = storageKey === `${owner}/${documentId}/v1.pdf`;
+      if (isFirstVersion) {
+        const { count, error: countError } = await req.supabase!.from("documents").select("id", { count: "exact", head: true });
+        if (countError) throw countError;
+        if ((count ?? 0) >= Number(process.env.MAX_DOCUMENTS_PER_USER ?? 100)) throw new Error("Your workspace has reached its document limit.");
+        const { error } = await req.supabase!.from("documents").insert({
+          id: documentId, owner_id: owner, name, mime_type: "application/pdf",
+          storage_key: storageKey, status: "processing", active_version: null
+        });
+        if (error) throw error;
+        createdDocument = true;
+        versionId = randomUUID();
+        const { error: versionError } = await req.supabase!.from("document_versions").insert({
+          id: versionId, document_id: documentId, version: 1, storage_key: storageKey,
+          sha256: actualHash, status: "processing"
+        });
+        if (versionError) throw versionError;
+      } else {
+        const { data: document, error: documentError } = await req.supabase!.from("documents").select("id,status").eq("id", documentId).single();
+        if (documentError || !document) return res.status(404).json({ error: { code: "NOT_FOUND", message: "Document not found." } });
+        if (document.status === "deleting") return res.status(409).json({ error: { code: "DOCUMENT_DELETING", message: "This document is being deleted." } });
+        const { data: reservation, error: reservationError } = await req.supabase!.rpc("reserve_document_version", {
+          target_document_id: documentId, target_storage_key: storageKey, target_sha256: actualHash
+        });
+        if (reservationError) throw reservationError;
+        const allocated = reservation?.[0];
+        if (!allocated?.version_id || !allocated?.version_number) throw new Error("Could not reserve a document version.");
+        versionId = allocated.version_id;
+      }
+      const { error: jobError } = await req.supabase!.from("document_ingestion_jobs").insert({
+        owner_id: owner, document_id: documentId, version_id: versionId, storage_key: storageKey
+      });
+      if (jobError) throw jobError;
+      if (createdDocument) {
+        res.status(202).json({ document: { id: documentId, name, status: "processing", active_version: null }, status: "queued" });
+      } else {
+        const { data: version } = await req.supabase!.from("document_versions").select("version").eq("id", versionId).single();
+        res.status(202).json({ documentId, version: version?.version, status: "queued" });
+      }
+    } catch (error) {
+      if (versionId) await req.supabase!.from("document_versions").delete().eq("id", versionId);
+      if (createdDocument) await req.supabase!.from("documents").delete().eq("id", documentId);
+      await req.supabase!.storage.from(bucket).remove([storageKey]);
+      next(error);
+    }
+  });
+
   app.post("/api/documents", auth, uploadLimiter, upload.single("file"), async (req: UserRequest, res, next) => {
     let storageKey: string | undefined;
     let documentId: string | undefined;
