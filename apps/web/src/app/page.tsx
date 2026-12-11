@@ -93,9 +93,10 @@ export default function Home() {
   const [availableModels, setAvailableModels] = useState<Array<{ value: string; label: string }>>([]);
   const [modelsBusy, setModelsBusy] = useState(false);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
-  const [puzzleIndex, setPuzzleIndex] = useState(0);
+  const [puzzleIndex, setPuzzleIndex] = useState<0 | 1 | 2>(0);
   const [puzzleChoice, setPuzzleChoice] = useState<number | null>(null);
-  const puzzles = [{ prompt: "What comes next?", sequence: "2 · 4 · 8 · 16 · ?", choices: [24,30,32,36], answer: 32, hint: "Each number doubles." }, { prompt: "Find the missing number", sequence: "3 · 6 · 11 · 18 · ?", choices: [25,26,27,28], answer: 27, hint: "Add 3, then 5, then 7, then 9." }, { prompt: "Complete the pattern", sequence: "1 · 1 · 2 · 3 · 5 · ?", choices: [6,7,8,9], answer: 8, hint: "Add the previous two numbers." }];
+  const puzzles = [{ prompt: "What comes next?", sequence: "2 · 4 · 8 · 16 · ?", choices: [24,30,32,36], answer: 32, hint: "Each number doubles." }, { prompt: "Find the missing number", sequence: "3 · 6 · 11 · 18 · ?", choices: [25,26,27,28], answer: 27, hint: "Add 3, then 5, then 7, then 9." }, { prompt: "Complete the pattern", sequence: "1 · 1 · 2 · 3 · 5 · ?", choices: [6,7,8,9], answer: 8, hint: "Add the previous two numbers." }] as const;
+  const activePuzzle = puzzles[puzzleIndex];
   const isPlatformOwner = user?.email?.toLowerCase() === "indru.01@gmail.com";
 
   const getToken = useCallback(async () => {
@@ -470,13 +471,13 @@ export default function Home() {
           </div>
           <div className="game-card rounded-2xl border p-4">
             <div className="flex items-center justify-between"><span className="text-xs font-semibold uppercase tracking-wider text-violet-700">Daily IQ spark</span><span className="text-lg">🔮</span></div>
-            <h3 className="mt-3 font-semibold">{puzzles[puzzleIndex].prompt}</h3>
-            <p className="mt-2 rounded-xl bg-gradient-to-r from-violet-50 via-fuchsia-50 to-sky-50 p-3 text-center text-lg font-semibold tracking-widest text-violet-950">{puzzles[puzzleIndex].sequence}</p>
+            <h3 className="mt-3 font-semibold">{activePuzzle.prompt}</h3>
+            <p className="mt-2 rounded-xl bg-gradient-to-r from-violet-50 via-fuchsia-50 to-sky-50 p-3 text-center text-lg font-semibold tracking-widest text-violet-950">{activePuzzle.sequence}</p>
             <div className="mt-3 grid grid-cols-2 gap-2">
-              {puzzles[puzzleIndex].choices.map((choice) => <button key={choice} onClick={() => setPuzzleChoice(choice)} className={"game-choice rounded-xl border px-3 py-2 text-sm font-semibold " + (puzzleChoice === choice ? (choice === puzzles[puzzleIndex].answer ? "correct" : "incorrect") : "")}>{choice}</button>)}
+              {activePuzzle.choices.map((choice) => <button key={choice} onClick={() => setPuzzleChoice(choice)} className={"game-choice rounded-xl border px-3 py-2 text-sm font-semibold " + (puzzleChoice === choice ? (choice === activePuzzle.answer ? "correct" : "incorrect") : "")}>{choice}</button>)}
             </div>
-            {puzzleChoice !== null && <p className={"mt-3 rounded-lg p-2 text-xs leading-5 " + (puzzleChoice === puzzles[puzzleIndex].answer ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800")}>{puzzleChoice === puzzles[puzzleIndex].answer ? "Brilliant! That's correct. 🎉" : "Not quite — have another look."} {puzzles[puzzleIndex].hint}</p>}
-            <button onClick={() => { setPuzzleIndex((current) => (current + 1) % puzzles.length); setPuzzleChoice(null); }} className="game-next mt-4 w-full rounded-xl px-3 py-2 text-sm font-semibold text-white">Next puzzle →</button>
+            {puzzleChoice !== null && <p className={"mt-3 rounded-lg p-2 text-xs leading-5 " + (puzzleChoice === activePuzzle.answer ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800")}>{puzzleChoice === activePuzzle.answer ? "Brilliant! That's correct. 🎉" : "Not quite — have another look."} {activePuzzle.hint}</p>}
+            <button onClick={() => { setPuzzleIndex((current) => ((current + 1) % puzzles.length) as 0 | 1 | 2); setPuzzleChoice(null); }} className="game-next mt-4 w-full rounded-xl px-3 py-2 text-sm font-semibold text-white">Next puzzle →</button>
           </div>
           <div className="game-card rounded-2xl border p-4">
             <div className="flex items-center gap-2"><span className="text-xl">🎨</span><span className="text-xs font-semibold uppercase tracking-wider text-fuchsia-700">Focus reset</span></div>
