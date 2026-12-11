@@ -1,6 +1,8 @@
 import { config as loadEnv } from "dotenv";
 loadEnv({ path: process.env.DOTENV_CONFIG_PATH ?? "../../.env.local" });
 import { randomUUID } from "node:crypto";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createClient } from "@supabase/supabase-js";
 import { chunkPages, extractPdfPages } from "./services/chunk.js";
 import { recognizePdfPages } from "./services/ocr.js";
@@ -64,7 +66,7 @@ async function processJob(job: IngestionJob) {
   console.log(JSON.stringify({ event: "ingestion_completed", jobId: job.job_id, documentId: job.document_id, versionId: job.version_id, pages: readablePages.length, chunks: rows.length }));
 }
 
-async function pollOnce() {
+export async function processNextJob() {
   const { data, error } = await supabase.rpc("claim_document_ingestion_job", { worker_id: workerId, lease_seconds: 3600 });
   if (error) throw error;
   const job = (data?.[0] ?? null) as IngestionJob | null;
@@ -126,6 +128,14 @@ async function run() {
   console.log(JSON.stringify({ event: "worker_stopped", workerId }));
 }
 
-process.on("SIGINT", () => { stopping = true; });
-process.on("SIGTERM", () => { stopping = true; });
-void run();
+// Importing this module from a Vercel Function must never start the
+// long-running local polling loop. The cron handler calls processNextJob()
+// exactly once per invocation.
+const invokedFile = process.argv[1] ? resolve(process.argv[1]) : "";
+const isDirectExecution = invokedFile !== "" && fileURLToPath(import.meta.url) === invokedFile;
+
+if (isDirectExecution) {
+  process.on("SIGINT", () => { stopping = true; });
+  process.on("SIGTERM", () => { stopping = true; });
+  void run();
+}
