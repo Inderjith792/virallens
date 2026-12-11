@@ -118,7 +118,7 @@ async function run() {
   console.log(JSON.stringify({ event: "worker_started", workerId, pollMs }));
   while (!stopping) {
     try {
-      const found = await pollOnce();
+      const found = await processNextJob();
       if (!found) await new Promise((resolve) => setTimeout(resolve, pollMs));
     } catch (error) {
       console.error("Ingestion worker poll failed:", error);
