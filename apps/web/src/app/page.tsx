@@ -13,6 +13,45 @@ const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
 const api = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000").replace(/\/$/, "");
 
+function renderInlineMarkdown(value: string) {
+  return value.split(/(\\*\\*[^*]+\\*\\*|\\*[^*]+\\*)/g).map((part, index) => {
+    if (part.startsWith("**") && part.endsWith("**")) return <strong key={index} className="font-semibold text-violet-950">{part.slice(2, -2)}</strong>;
+    if (part.startsWith("*") && part.endsWith("*")) return <em key={index}>{part.slice(1, -1)}</em>;
+    return <span key={index}>{part}</span>;
+  });
+}
+
+function MarkdownAnswer({ content }: { content: string }) {
+  const lines = content.split(/\\r?\\n/);
+  const blocks: Array<{ type: "paragraph" | "heading" | "list"; lines: string[]; ordered?: boolean }> = [];
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) { if (blocks.length && blocks[blocks.length - 1].type === "paragraph") blocks.push({ type: "paragraph", lines: [] }); continue; }
+    const heading = line.match(/^#{1,3}\\s+(.+)$/);
+    const bullet = line.match(/^[-*]\\s+(.+)$/);
+    const numbered = line.match(/^\\d+[.)]\\s+(.+)$/);
+    if (heading) blocks.push({ type: "heading", lines: [heading[1]] });
+    else if (bullet || numbered) {
+      const ordered = !!numbered;
+      const previous = blocks[blocks.length - 1];
+      if (previous?.type === "list" && previous.ordered === ordered) previous.lines.push((bullet ?? numbered)![1]);
+      else blocks.push({ type: "list", lines: [(bullet ?? numbered)![1]], ordered });
+    } else {
+      const previous = blocks[blocks.length - 1];
+      if (previous?.type === "paragraph") previous.lines.push(line);
+      else blocks.push({ type: "paragraph", lines: [line] });
+    }
+  }
+  return <div className="markdown-answer space-y-3">{blocks.filter((block) => block.lines.length > 0).map((block, index) => {
+    if (block.type === "heading") return <h3 key={index} className="pt-1 font-semibold text-violet-950">{renderInlineMarkdown(block.lines[0])}</h3>;
+    if (block.type === "list") {
+      const Tag = block.ordered ? "ol" : "ul";
+      return <Tag key={index} className={block.ordered ? "list-decimal space-y-1 pl-5" : "list-disc space-y-1 pl-5"}>{block.lines.map((line, itemIndex) => <li key={itemIndex}>{renderInlineMarkdown(line)}</li>)}</Tag>;
+    }
+    return <p key={index} className="whitespace-pre-wrap leading-7">{block.lines.map((line, lineIndex) => <span key={lineIndex}>{lineIndex > 0 && <br />}{renderInlineMarkdown(line)}</span>)}</p>;
+  })}</div>;
+}
+
 export default function Home() {
   const supabase = useMemo(() => url && key ? createClient(url, key) : null, []);
   const [user, setUser] = useState<User | null>(null);
@@ -372,7 +411,7 @@ export default function Home() {
             {messages.map((message, index) => (
               <article key={index} className={message.role === "user" ? "ml-auto max-w-[85%] rounded-2xl bg-ink p-4 text-sm text-white" : "max-w-[90%] rounded-2xl bg-stone-50 p-4 text-sm"}>
                 {message.role === "assistant" && <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-black/35">ViralLens</p>}
-                <p className="whitespace-pre-wrap leading-7">{message.content}</p>
+                <MarkdownAnswer content={message.content} />
                 {message.insufficientEvidence && <p className="mt-3 text-xs text-amber-700">Insufficient evidence in selected sources.</p>}
                 {!!message.citations?.length && <div className="mt-4 border-t pt-3">
                   <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-black/40">Sources</p>
