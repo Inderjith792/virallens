@@ -381,3 +381,22 @@ $$;
 
 revoke all on function public.retry_document_ingestion_job(uuid, integer) from public, anon;
 grant execute on function public.retry_document_ingestion_job(uuid, integer) to authenticated;
+
+
+-- Explicit SQL privileges complement RLS. RLS controls which rows a user
+-- can access; it does not grant the underlying table privileges.
+grant usage on schema public to authenticated, service_role;
+
+grant select, insert, update, delete on public.documents to authenticated;
+grant select, insert, update, delete on public.document_versions to authenticated;
+grant select, insert on public.document_ingestion_jobs to authenticated;
+grant select on public.document_chunks to authenticated;
+
+-- The ingestion worker uses the server-only service role and performs
+-- chunk writes plus job/version/document state transitions.
+grant all privileges on public.documents to service_role;
+grant all privileges on public.document_versions to service_role;
+grant all privileges on public.document_ingestion_jobs to service_role;
+grant all privileges on public.document_chunks to service_role;
+
+grant execute on function public.search_document_chunks(text, integer, uuid[]) to authenticated;
