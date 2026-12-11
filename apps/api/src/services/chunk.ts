@@ -124,7 +124,7 @@ function buildExtractiveSummary(passages: Array<{
         "\n" + (index + 1) + ". “" + sentence + "” — " + passage.document_name +
         ", page " + passage.page_number + ", version " + passage.version
       ),
-      "\\nThis is an extractive overview, not an AI-generated interpretation."
+      "\nThis is an extractive overview, not an AI-generated interpretation."
     ].join("\n"),
     insufficientEvidence: false,
     citations: selected.map(({ sentence, passage }) => ({
