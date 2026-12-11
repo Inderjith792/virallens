@@ -236,6 +236,50 @@ export function createApp() {
     } catch (error) { next(error); }
   });
 
+  app.post("/api/ai/models", auth, async (req: UserRequest, res, next) => {
+    try {
+      const provider = req.body?.provider as AiProvider;
+      if (!Object.hasOwn(aiModels, provider)) return res.status(400).json({ error: { code: "INVALID_PROVIDER", message: "Choose a supported AI provider." } });
+      let apiKey = String(req.body?.apiKey ?? "").trim();
+      if (!apiKey) {
+        const { data, error } = await req.supabase!.from("user_ai_settings").select("provider,api_key_ciphertext,api_key_iv,api_key_tag").eq("user_id", req.userId!).maybeSingle();
+        if (error) throw error;
+        if (!data || data.provider !== provider) return res.status(400).json({ error: { code: "API_KEY_REQUIRED", message: "Enter an API key for this provider to load its available models." } });
+        apiKey = decryptSecret(data);
+      }
+      if (apiKey.length < 12 || apiKey.length > 500) return res.status(400).json({ error: { code: "INVALID_API_KEY", message: "Enter a valid API key." } });
+      let endpoint: string;
+      let headers: Record<string, string>;
+      if (provider === "gemini") {
+        endpoint = "https://generativelanguage.googleapis.com/v1beta/models?key=" + encodeURIComponent(apiKey);
+        headers = {};
+      } else if (provider === "anthropic") {
+        endpoint = "https://api.anthropic.com/v1/models?limit=100";
+        headers = { "x-api-key": apiKey, "anthropic-version": "2023-06-01" };
+      } else {
+        endpoint = (provider === "groq" ? "https://api.groq.com/openai/v1/models" : "https://api.openai.com/v1/models");
+        headers = { Authorization: "Bearer " + apiKey };
+      }
+      const response = await fetch(endpoint, { headers, signal: AbortSignal.timeout(15000) });
+      const payload: any = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const detail = payload.error?.message ?? payload.message ?? "Provider rejected the model-list request.";
+        return res.status(response.status === 401 || response.status === 403 ? 401 : 502).json({ error: { code: "MODEL_DISCOVERY_FAILED", message: detail } });
+      }
+      const rows: any[] = provider === "gemini" ? (payload.models ?? [])
+        : provider === "anthropic" ? (payload.data ?? [])
+        : (payload.data ?? []);
+      const models = rows.filter((item: any) => {
+        const id = String(item.name ?? item.id ?? "");
+        if (!id) return false;
+        if (provider === "gemini") return (item.supportedGenerationMethods ?? []).includes("generateContent");
+        if (provider === "anthropic") return !item.type || item.type === "model";
+        return !/(embed|whisper|dall-e|moderation|tts|transcri|realtime|audio|image)/i.test(id);
+      }).map((item: any) => ({ value: String(item.name ?? item.id).replace(/^models\//, ""), label: String(item.displayName ?? item.id ?? item.name).replace(/^models\//, "") }));
+      res.json({ provider, models, count: models.length, fetchedAt: new Date().toISOString() });
+    } catch (error) { next(error); }
+  });
+
   app.put("/api/ai/settings", auth, async (req: UserRequest, res, next) => {
     try {
       const provider = req.body?.provider as AiProvider;
