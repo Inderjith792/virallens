@@ -7,6 +7,8 @@ type Doc = { id: string; name: string; status: string; active_version: number | 
 type Version = { id: string; version: number; status: string; page_count: number | null; sha256: string; extraction_warning: string | null; lastError: string | null; jobStatus: string | null; created_at: string };
 type Citation = { documentId: string; documentName: string; version: number; page: number; excerpt: string; chunkId: string };
 type Message = { role: "user" | "assistant"; content: string; citations?: Citation[]; insufficientEvidence?: boolean };
+type AiProvider = "openai" | "gemini" | "anthropic" | "groq";
+type AiSettings = { provider: AiProvider; model: string; configured: boolean };
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
 const api = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000").replace(/\/$/, "");
@@ -25,6 +27,12 @@ export default function Home() {
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [showAiSettings, setShowAiSettings] = useState(false);
+  const [aiSettings, setAiSettings] = useState<AiSettings>({ provider: "groq", model: "llama-3.3-70b-versatile", configured: false });
+  const [aiProvider, setAiProvider] = useState<AiProvider>("groq");
+  const [aiModel, setAiModel] = useState("llama-3.3-70b-versatile");
+  const [aiKey, setAiKey] = useState("");
+  const [aiBusy, setAiBusy] = useState(false);
 
   const getToken = useCallback(async () => {
     if (!supabase) throw new Error("Supabase is not configured.");
@@ -69,6 +77,46 @@ export default function Home() {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => setUser(session?.user ?? null));
     return () => subscription.unsubscribe();
   }, [supabase]);
+
+
+  useEffect(() => {
+    if (!user) return;
+    void apiRequest("/api/ai/settings").then((data) => {
+      const settings = data?.settings as AiSettings;
+      if (settings) { setAiSettings(settings); setAiProvider(settings.provider); setAiModel(settings.model); }
+    }).catch((error) => setNotice(error instanceof Error ? error.message : "Could not load AI settings."));
+  }, [user, apiRequest]);
+
+  const modelOptions: Record<AiProvider, Array<{ value: string; label: string }>> = {
+    openai: [{ value: "gpt-4.1-mini", label: "GPT-4.1 mini" }, { value: "gpt-4.1", label: "GPT-4.1" }],
+    gemini: [{ value: "gemini-2.5-flash", label: "Gemini 2.5 Flash" }, { value: "gemini-2.5-pro", label: "Gemini 2.5 Pro" }],
+    anthropic: [{ value: "claude-sonnet-4-5", label: "Claude Sonnet 4.5" }, { value: "claude-haiku-4-5", label: "Claude Haiku 4.5" }],
+    groq: [{ value: "llama-3.3-70b-versatile", label: "Llama 3.3 70B" }, { value: "openai/gpt-oss-120b", label: "GPT-OSS 120B" }]
+  };
+  async function saveAiSettings() {
+    setAiBusy(true);
+    try {
+      const data = await apiRequest("/api/ai/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider: aiProvider, model: aiModel, apiKey: aiKey }) });
+      setAiSettings(data.settings); setAiKey(""); setNotice("Your AI provider is saved securely.");
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Could not save AI settings."); }
+    finally { setAiBusy(false); }
+  }
+  async function testAiSettings() {
+    setAiBusy(true);
+    try { await apiRequest("/api/ai/test", { method: "POST" }); setNotice("AI provider connection successful."); }
+    catch (error) { setNotice(error instanceof Error ? error.message : "AI connection test failed."); }
+    finally { setAiBusy(false); }
+  }
+  async function removeAiSettings() {
+    setAiBusy(true);
+    try {
+      await apiRequest("/api/ai/settings", { method: "DELETE" });
+      setAiSettings({ provider: "groq", model: "llama-3.3-70b-versatile", configured: false });
+      setAiProvider("groq"); setAiModel("llama-3.3-70b-versatile"); setAiKey("");
+      setNotice("AI provider removed. Evidence-only mode is active.");
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Could not remove AI settings."); }
+    finally { setAiBusy(false); }
+  }
 
   useEffect(() => {
     if (user) void loadDocs().catch((error) => setNotice(error instanceof Error ? error.message : "Could not load documents."));
@@ -219,9 +267,21 @@ export default function Home() {
         <strong>ViralLens</strong>
         <div className="flex items-center gap-4 text-xs text-black/50">
           <span>{user.email}</span>
+          <button className="rounded-lg border px-3 py-2" onClick={() => setShowAiSettings((value) => !value)}>AI settings</button>
           <button className="rounded-lg border px-3 py-2" onClick={() => void supabase?.auth.signOut()}>Sign out</button>
         </div>
       </header>
+
+      {showAiSettings && <section className="mx-auto mt-5 max-w-7xl rounded-2xl border bg-white p-5">
+        <div className="flex items-center justify-between gap-3"><div><h2 className="font-semibold">Your AI provider</h2><p className="mt-1 text-xs text-black/50">Connect your own API key. It is encrypted before being stored and never sent to the browser again.</p></div><span className={aiSettings.configured ? "rounded-full bg-emerald-50 px-3 py-1 text-xs text-emerald-700" : "rounded-full bg-amber-50 px-3 py-1 text-xs text-amber-700"}>{aiSettings.configured ? "Connected" : "Evidence-only mode"}</span></div>
+        <div className="mt-4 grid gap-3 md:grid-cols-3">
+          <label className="text-xs font-medium">Provider<select className="mt-2 w-full rounded-xl border p-3 text-sm" value={aiProvider} onChange={(event) => { const value = event.target.value as AiProvider; setAiProvider(value); setAiModel(modelOptions[value][0].value); }}><option value="groq">Groq</option><option value="openai">OpenAI</option><option value="gemini">Google Gemini</option><option value="anthropic">Anthropic Claude</option></select></label>
+          <label className="text-xs font-medium">Model<select className="mt-2 w-full rounded-xl border p-3 text-sm" value={aiModel} onChange={(event) => setAiModel(event.target.value)}>{modelOptions[aiProvider].map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
+          <label className="text-xs font-medium">API key<input className="mt-2 w-full rounded-xl border p-3 text-sm" type="password" autoComplete="new-password" placeholder={aiSettings.configured ? "Enter a new key to replace saved key" : "Paste your API key"} value={aiKey} onChange={(event) => setAiKey(event.target.value)} /></label>
+        </div>
+        <div className="mt-4 flex flex-wrap items-center gap-2"><button disabled={aiBusy || aiKey.trim().length < 12} onClick={() => void saveAiSettings()} className="rounded-xl bg-ink px-4 py-2 text-sm text-white disabled:opacity-40">{aiBusy ? "Please wait…" : "Save provider"}</button><button disabled={aiBusy || !aiSettings.configured} onClick={() => void testAiSettings()} className="rounded-xl border px-4 py-2 text-sm disabled:opacity-40">Test connection</button><button disabled={aiBusy || !aiSettings.configured} onClick={() => void removeAiSettings()} className="rounded-xl border px-4 py-2 text-sm text-rose-600 disabled:opacity-40">Remove key</button></div>
+        <p className="mt-3 text-[11px] text-black/45">Your key is encrypted at rest. AI answers use retrieved document passages; evidence-only fallback remains available.</p>
+      </section>}
       <div className="mx-auto grid max-w-7xl gap-6 p-5 lg:grid-cols-[340px_1fr]">
         <aside className="rounded-2xl border bg-white p-5">
           <div className="flex items-center justify-between">
@@ -289,7 +349,7 @@ export default function Home() {
         <section className="flex min-h-[75vh] flex-col rounded-2xl border bg-white">
           <div className="border-b p-5">
             <h1 className="font-semibold">Ask your documents</h1>
-            <p className="mt-1 text-xs text-black/45">Answers quote matching passages from the selected active document versions.</p>
+            <p className="mt-1 text-xs text-black/45">Conversational answers grounded in your selected document versions.</p>
           </div>
           <div className="flex-1 space-y-5 overflow-y-auto p-5">
             {!messages.length && <div className="grid min-h-[45vh] place-items-center text-center">
@@ -297,7 +357,7 @@ export default function Home() {
             </div>}
             {messages.map((message, index) => (
               <article key={index} className={message.role === "user" ? "ml-auto max-w-[85%] rounded-2xl bg-ink p-4 text-sm text-white" : "max-w-[90%] rounded-2xl bg-stone-50 p-4 text-sm"}>
-                {message.role === "assistant" && <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-black/35">Evidence extraction</p>}
+                {message.role === "assistant" && <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-black/35">ViralLens</p>}
                 <p className="whitespace-pre-wrap leading-7">{message.content}</p>
                 {message.insufficientEvidence && <p className="mt-3 text-xs text-amber-700">Insufficient evidence in selected sources.</p>}
                 {!!message.citations?.length && <div className="mt-4 border-t pt-3">
