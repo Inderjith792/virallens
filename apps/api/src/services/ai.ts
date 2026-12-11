@@ -27,8 +27,8 @@ export function decryptSecret(row: any): string {
 }
 export async function generateWithProvider(provider: AiProvider, model: string, apiKey: string, question: string, passages: any[]) {
   const evidence = passages.map((p, i) => "[S" + (i + 1) + "] " + p.document_name + ", page " + p.page_number + ", version " + p.version + "\n" + p.content).join("\n\n");
-  const system = "You are ViralLens, a careful conversational document assistant. Answer naturally and directly using ONLY the supplied document evidence. Synthesize and paraphrase; do not copy large passages. If the evidence does not answer the question, say what is missing and do not guess. Cite factual claims with [S1], [S2] markers. Keep answers clear, useful and conversational.";
-  const prompt = "User question: " + question + "\n\nDocument evidence:\n" + evidence + "\n\nAnswer conversationally and include source markers for supported claims.";
+  const system = "You are ViralLens, a careful conversational document assistant. Answer naturally and directly using ONLY the supplied document evidence. Synthesize and paraphrase; do not copy large passages. If the evidence does not answer the question, say what is missing and do not guess. Do not put citation labels, source IDs, bracketed numbers, or markers such as [S1] or [1] in the answer. The application displays source documents separately below your response. Keep answers clear, useful and conversational.";
+  const prompt = "User question: " + question + "\n\nDocument evidence:\n" + evidence + "\n\nAnswer conversationally without source markers; the application will display the supporting sources separately.";
   let response: Response;
   if (provider === "gemini") {
     response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(apiKey), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: 0.2, maxOutputTokens: 1200 } }) });
