@@ -338,7 +338,7 @@ export function createApp() {
         chunk_id: row.chunk_id, document_id: row.document_id, version: row.version, rank: row.rank
       }));
       const evidence = buildEvidenceAnswer(parsed.data.question, passages);
-      if (!passages.length || evidence.insufficientEvidence) return res.json({ ...evidence, mode: "evidence" });
+      if (!passages.length) return res.json({ ...evidence, mode: "evidence" });
       const { data: aiSettings, error: settingsError } = await req.supabase!.from("user_ai_settings").select("*").eq("user_id", req.userId!).maybeSingle();
       if (settingsError) throw settingsError;
       if (!aiSettings) return res.json({ ...evidence, mode: "evidence", aiConfigured: false });
