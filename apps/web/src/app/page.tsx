@@ -19,7 +19,7 @@ function renderInlineMarkdown(
   onCitationClick?: (index: number) => void
 ) {
   return value.replace(/\[S\d+\]/g, "").split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g).map((part, index) => {
-    const sourceMatch = part.match(/^\\[S(\\d+)\\]$/);
+    const sourceMatch = part.match(/^\[S(\d+)\]$/);
     if (sourceMatch) {
       const citationIndex = Number(sourceMatch[1]) - 1;
       const citation = citations[citationIndex];
@@ -57,16 +57,16 @@ function MarkdownAnswer({
   onCitationClick?: (index: number) => void;
 }) {
   const blocks: MarkdownBlock[] = [];
-  for (const raw of content.split(/\\r?\\n/)) {
+  for (const raw of content.split(/\r?\n/)) {
     const line = raw.trim();
     if (!line) continue;
-    const headingMatch = line.match(/^#{1,3}\\s+(.+)$/);
+    const headingMatch = line.match(/^#{1,3}\s+(.+)$/);
     if (headingMatch) {
       blocks.push({ type: "heading", text: headingMatch[1] ?? line });
       continue;
     }
-    const bulletMatch = line.match(/^[-*]\\s+(.+)$/);
-    const numberedMatch = line.match(/^\\d+[.)]\\s+(.+)$/);
+    const bulletMatch = line.match(/^[-*]\s+(.+)$/);
+    const numberedMatch = line.match(/^\d+[.)]\s+(.+)$/);
     if (bulletMatch || numberedMatch) {
       const ordered = numberedMatch !== null;
       const itemText = (ordered ? numberedMatch?.[1] : bulletMatch?.[1]) ?? line;
