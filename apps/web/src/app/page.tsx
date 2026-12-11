@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient, type User } from "@supabase/supabase-js";
 
 type Doc = { id: string; name: string; status: string; active_version: number | null; created_at: string; pendingVersion?: boolean; pendingVersionStatus?: string | null };
@@ -74,6 +74,10 @@ export default function Home() {
   const [aiBusy, setAiBusy] = useState(false);
   const [availableModels, setAvailableModels] = useState<Array<{ value: string; label: string }>>([]);
   const [modelsBusy, setModelsBusy] = useState(false);
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const [puzzleIndex, setPuzzleIndex] = useState(0);
+  const [puzzleChoice, setPuzzleChoice] = useState<number | null>(null);
+  const puzzles = [{ prompt: "What comes next?", sequence: "2 · 4 · 8 · 16 · ?", choices: [24,30,32,36], answer: 32, hint: "Each number doubles." }, { prompt: "Find the missing number", sequence: "3 · 6 · 11 · 18 · ?", choices: [25,26,27,28], answer: 27, hint: "Add 3, then 5, then 7, then 9." }, { prompt: "Complete the pattern", sequence: "1 · 1 · 2 · 3 · 5 · ?", choices: [6,7,8,9], answer: 8, hint: "Add the previous two numbers." }];
   const isPlatformOwner = user?.email?.toLowerCase() === "indru.01@gmail.com";
 
   const getToken = useCallback(async () => {
@@ -182,6 +186,10 @@ export default function Home() {
       setMessages([]);
     }
   }, [user, loadDocs]);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages, busy]);
 
   useEffect(() => {
     if (!user || !docs.some((doc) => doc.pendingVersion || doc.status === "processing")) return;
@@ -337,7 +345,7 @@ export default function Home() {
         <div className="mt-4 flex flex-wrap items-center gap-2"><button disabled={modelsBusy || (!aiKey.trim() && !aiSettings.configured)} onClick={() => void refreshAiModels()} className="rounded-xl border px-4 py-2 text-sm disabled:opacity-40">{modelsBusy ? "Loading models…" : "Refresh available models"}</button><button disabled={aiBusy || !aiModel || (!aiKey.trim() && (!aiSettings.configured || aiSettings.provider !== aiProvider))} onClick={() => void saveAiSettings()} className="rounded-xl bg-ink px-4 py-2 text-sm text-white disabled:opacity-40">{aiBusy ? "Please wait…" : "Save provider"}</button><button disabled={aiBusy || !aiSettings.configured} onClick={() => void testAiSettings()} className="rounded-xl border px-4 py-2 text-sm disabled:opacity-40">Test connection</button><button disabled={aiBusy || !aiSettings.configured} onClick={() => void removeAiSettings()} className="rounded-xl border px-4 py-2 text-sm text-rose-600 disabled:opacity-40">Remove key</button></div>
         <p className="mt-3 text-[11px] text-black/45">Models are fetched from the selected provider. The encrypted platform key is used by ViralLens for every user.</p>
       </section>}
-      <div className="mx-auto grid max-w-7xl gap-6 p-5 lg:grid-cols-[340px_1fr]">
+      <div className="mx-auto grid max-w-[1600px] gap-5 p-5 xl:grid-cols-[300px_minmax(520px,1fr)_280px] lg:grid-cols-[280px_minmax(0,1fr)]">
         <aside className="workspace-panel rounded-2xl border p-5">
           <div className="flex items-center justify-between">
             <h2 className="font-semibold">Your documents</h2>
@@ -401,11 +409,11 @@ export default function Home() {
             {!docs.length && <p className="py-5 text-center text-xs text-black/40">No documents yet. Upload a PDF to begin.</p>}
           </div>
         </aside>
-        <section className="chat-panel flex min-h-[75vh] flex-col rounded-2xl border">
+        <section className="chat-panel flex h-[calc(100vh-112px)] min-h-[560px] flex-col rounded-2xl border">
           <div className="chat-heading border-b p-5">
             <div className="flex items-center gap-3"><span className="chat-orb">✦</span><div><h1 className="font-semibold">Your document copilot</h1><p className="mt-1 text-xs text-black/55">Ask naturally. Explore ideas. Every document answer stays grounded in your sources.</p></div></div>
           </div>
-          <div className="chat-stream flex-1 space-y-5 overflow-y-auto p-5">
+          <div className="chat-stream min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain p-5">
             {!messages.length && <div className="grid min-h-[45vh] place-items-center text-center">
               <div><div className="text-3xl">⌕</div><h2 className="mt-3 font-medium">What would you like to understand?</h2><p className="mt-2 text-sm text-black/45">Select documents and ask a question about their contents.</p></div>
             </div>}
@@ -426,6 +434,7 @@ export default function Home() {
               </article>
             ))}
             {busy && <div className="assistant-thinking max-w-[90%] rounded-2xl p-4"><div className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-black/40">ViralLens is thinking</div><div className="flex items-center gap-2"><span className="thinking-dot" /><span className="thinking-dot delay-1" /><span className="thinking-dot delay-2" /><span className="ml-2 text-xs text-black/50">Reading context and composing a grounded answer…</span></div></div>}
+            <div ref={chatEndRef} />
           </div>
           <form className="chat-composer border-t p-4" onSubmit={(event) => { event.preventDefault(); void ask(); }}>
             <div className="flex gap-2">
@@ -434,6 +443,30 @@ export default function Home() {
             </div>
           </form>
         </section>
+        <aside className="brain-games hidden space-y-4 xl:block">
+          <div className="game-hero overflow-hidden rounded-2xl p-5 text-white">
+            <div className="text-xs font-semibold uppercase tracking-[.2em] text-white/75">Mind playground</div>
+            <div className="mt-3 text-3xl">🧩 ✨</div>
+            <h2 className="mt-3 text-lg font-semibold">A little brain break?</h2>
+            <p className="mt-1 text-xs leading-5 text-white/80">Quick puzzles to stretch your pattern recognition while you explore your documents.</p>
+          </div>
+          <div className="game-card rounded-2xl border p-4">
+            <div className="flex items-center justify-between"><span className="text-xs font-semibold uppercase tracking-wider text-violet-700">Daily IQ spark</span><span className="text-lg">🔮</span></div>
+            <h3 className="mt-3 font-semibold">{puzzles[puzzleIndex].prompt}</h3>
+            <p className="mt-2 rounded-xl bg-gradient-to-r from-violet-50 via-fuchsia-50 to-sky-50 p-3 text-center text-lg font-semibold tracking-widest text-violet-950">{puzzles[puzzleIndex].sequence}</p>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              {puzzles[puzzleIndex].choices.map((choice) => <button key={choice} onClick={() => setPuzzleChoice(choice)} className={"game-choice rounded-xl border px-3 py-2 text-sm font-semibold " + (puzzleChoice === choice ? (choice === puzzles[puzzleIndex].answer ? "correct" : "incorrect") : "")}>{choice}</button>)}
+            </div>
+            {puzzleChoice !== null && <p className={"mt-3 rounded-lg p-2 text-xs leading-5 " + (puzzleChoice === puzzles[puzzleIndex].answer ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800")}>{puzzleChoice === puzzles[puzzleIndex].answer ? "Brilliant! That's correct. 🎉" : "Not quite — have another look."} {puzzles[puzzleIndex].hint}</p>}
+            <button onClick={() => { setPuzzleIndex((current) => (current + 1) % puzzles.length); setPuzzleChoice(null); }} className="game-next mt-4 w-full rounded-xl px-3 py-2 text-sm font-semibold text-white">Next puzzle →</button>
+          </div>
+          <div className="game-card rounded-2xl border p-4">
+            <div className="flex items-center gap-2"><span className="text-xl">🎨</span><span className="text-xs font-semibold uppercase tracking-wider text-fuchsia-700">Focus reset</span></div>
+            <p className="mt-2 text-sm font-medium">Give your mind a 20-second reset.</p>
+            <p className="mt-1 text-xs leading-5 text-black/50">Look away from the screen, take a slow breath, then come back with fresh eyes.</p>
+            <div className="mt-3 flex gap-1"><span className="h-2 flex-1 rounded-full bg-violet-300"/><span className="h-2 flex-1 rounded-full bg-fuchsia-300"/><span className="h-2 flex-1 rounded-full bg-sky-300"/><span className="h-2 flex-1 rounded-full bg-amber-300"/></div>
+          </div>
+        </aside>
       </div>
       {notice && <div role="status" className="fixed bottom-4 left-1/2 max-w-[90vw] -translate-x-1/2 rounded-xl bg-ink px-4 py-3 text-sm text-white shadow-xl">
         {notice}<button className="ml-4 text-white/60" onClick={() => setNotice("")}>×</button>
