@@ -10,7 +10,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { chatRequestSchema } from "@virallens/shared";
 import { buildEvidenceAnswer, buildSearchExpression, isSummaryRequest } from "./services/chunk.js";
 
-type UserRequest = Request & { supabase?: SupabaseClient; userId?: string };
+type UserRequest = Request & { supabase?: SupabaseClient; userId?: string; userEmail?: string };
 const bucket = process.env.SUPABASE_STORAGE_BUCKET ?? "documents";
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -34,10 +34,25 @@ async function auth(req: UserRequest, res: Response, next: NextFunction) {
     if (error || !data.user) return res.status(401).json({ error: { code: "INVALID_SESSION", message: "Your session is invalid or expired." } });
     req.supabase = supabase;
     req.userId = data.user.id;
+    req.userEmail = data.user.email?.toLowerCase();
     next();
   } catch (error) { next(error); }
 }
 
+const platformOwnerEmail = (process.env.PLATFORM_OWNER_EMAIL ?? "").trim().toLowerCase();
+function requirePlatformOwner(req: UserRequest, res: Response) {
+  if (!platformOwnerEmail || req.userEmail !== platformOwnerEmail) {
+    res.status(403).json({ error: { code: "OWNER_ONLY", message: "This control is available only to the ViralLens platform owner." } });
+    return false;
+  }
+  return true;
+}
+function platformAdmin() {
+  const url = process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) throw new Error("SUPABASE_SERVICE_ROLE_KEY is required for centrally managed AI settings.");
+  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+}
 const userRateLimit = (windowMs: number, limit: number) => rateLimit({
   windowMs, limit, standardHeaders: true, legacyHeaders: false
 });
@@ -230,45 +245,29 @@ export function createApp() {
 
   app.get("/api/ai/settings", auth, async (req: UserRequest, res, next) => {
     try {
-      const { data, error } = await req.supabase!.from("user_ai_settings").select("provider,model,updated_at").eq("user_id", req.userId!).maybeSingle();
+      if (!requirePlatformOwner(req, res)) return;
+      const { data, error } = await platformAdmin().from("platform_ai_settings").select("provider,model,updated_at").eq("id", 1).maybeSingle();
       if (error) throw error;
-      res.json({ settings: data ? { ...data, configured: true } : { provider: "groq", model: "llama-3.3-70b-versatile", configured: false } });
+      res.json({ settings: data ? { ...data, configured: true } : { provider: "groq", model: "", configured: false } });
     } catch (error) { next(error); }
   });
 
   app.post("/api/ai/models", auth, async (req: UserRequest, res, next) => {
     try {
+      if (!requirePlatformOwner(req, res)) return;
       const provider = req.body?.provider as AiProvider;
       if (!Object.hasOwn(aiModels, provider)) return res.status(400).json({ error: { code: "INVALID_PROVIDER", message: "Choose a supported AI provider." } });
-      let apiKey = String(req.body?.apiKey ?? "").trim();
-      if (!apiKey) {
-        const { data, error } = await req.supabase!.from("user_ai_settings").select("provider,api_key_ciphertext,api_key_iv,api_key_tag").eq("user_id", req.userId!).maybeSingle();
-        if (error) throw error;
-        if (!data || data.provider !== provider) return res.status(400).json({ error: { code: "API_KEY_REQUIRED", message: "Enter an API key for this provider to load its available models." } });
-        apiKey = decryptSecret(data);
-      }
-      if (apiKey.length < 12 || apiKey.length > 500) return res.status(400).json({ error: { code: "INVALID_API_KEY", message: "Enter a valid API key." } });
+      const apiKey = String(req.body?.apiKey ?? "").trim();
+      if (apiKey.length < 12 || apiKey.length > 500) return res.status(400).json({ error: { code: "INVALID_API_KEY", message: "Enter a valid API key to discover models." } });
       let endpoint: string;
       let headers: Record<string, string>;
-      if (provider === "gemini") {
-        endpoint = "https://generativelanguage.googleapis.com/v1beta/models?key=" + encodeURIComponent(apiKey);
-        headers = {};
-      } else if (provider === "anthropic") {
-        endpoint = "https://api.anthropic.com/v1/models?limit=100";
-        headers = { "x-api-key": apiKey, "anthropic-version": "2023-06-01" };
-      } else {
-        endpoint = (provider === "groq" ? "https://api.groq.com/openai/v1/models" : "https://api.openai.com/v1/models");
-        headers = { Authorization: "Bearer " + apiKey };
-      }
+      if (provider === "gemini") { endpoint = "https://generativelanguage.googleapis.com/v1beta/models?key=" + encodeURIComponent(apiKey); headers = {}; }
+      else if (provider === "anthropic") { endpoint = "https://api.anthropic.com/v1/models?limit=100"; headers = { "x-api-key": apiKey, "anthropic-version": "2023-06-01" }; }
+      else { endpoint = provider === "groq" ? "https://api.groq.com/openai/v1/models" : "https://api.openai.com/v1/models"; headers = { Authorization: "Bearer " + apiKey }; }
       const response = await fetch(endpoint, { headers, signal: AbortSignal.timeout(15000) });
       const payload: any = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        const detail = payload.error?.message ?? payload.message ?? "Provider rejected the model-list request.";
-        return res.status(response.status === 401 || response.status === 403 ? 401 : 502).json({ error: { code: "MODEL_DISCOVERY_FAILED", message: detail } });
-      }
-      const rows: any[] = provider === "gemini" ? (payload.models ?? [])
-        : provider === "anthropic" ? (payload.data ?? [])
-        : (payload.data ?? []);
+      if (!response.ok) return res.status(response.status === 401 || response.status === 403 ? 401 : 502).json({ error: { code: "MODEL_DISCOVERY_FAILED", message: payload.error?.message ?? payload.message ?? "Provider rejected the model-list request." } });
+      const rows: any[] = payload.models ?? payload.data ?? [];
       const models = rows.filter((item: any) => {
         const id = String(item.name ?? item.id ?? "");
         if (!id) return false;
@@ -282,37 +281,25 @@ export function createApp() {
 
   app.put("/api/ai/settings", auth, async (req: UserRequest, res, next) => {
     try {
+      if (!requirePlatformOwner(req, res)) return;
       const provider = req.body?.provider as AiProvider;
       const model = String(req.body?.model ?? "");
-      let apiKey = String(req.body?.apiKey ?? "").trim();
-      if (!Object.hasOwn(aiModels, provider) || !model || model.length > 200) return res.status(400).json({ error: { code: "INVALID_AI_CONFIG", message: "Choose a valid provider and model returned by its model catalogue." } });
-      if (!apiKey) {
-        const { data: existing, error: existingError } = await req.supabase!.from("user_ai_settings").select("*").eq("user_id", req.userId!).maybeSingle();
-        if (existingError) throw existingError;
-        if (!existing || existing.provider !== provider) return res.status(400).json({ error: { code: "API_KEY_REQUIRED", message: "Enter an API key for this provider before saving." } });
-        apiKey = decryptSecret(existing);
-      }
+      const apiKey = String(req.body?.apiKey ?? "").trim();
+      if (!Object.hasOwn(aiModels, provider) || !model || model.length > 200) return res.status(400).json({ error: { code: "INVALID_AI_CONFIG", message: "Choose a provider and model." } });
       if (apiKey.length < 12 || apiKey.length > 500) return res.status(400).json({ error: { code: "INVALID_API_KEY", message: "Enter a valid API key." } });
       const encrypted = encryptSecret(apiKey);
-      const { error } = await req.supabase!.from("user_ai_settings").upsert({ user_id: req.userId!, provider, model, ...encrypted, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
+      const { error } = await platformAdmin().from("platform_ai_settings").upsert({ id: 1, provider, model, ...encrypted, updated_at: new Date().toISOString() }, { onConflict: "id" });
       if (error) throw error;
       res.json({ settings: { provider, model, configured: true } });
     } catch (error) { next(error); }
   });
 
-  app.delete("/api/ai/settings", auth, async (req: UserRequest, res, next) => {
-    try {
-      const { error } = await req.supabase!.from("user_ai_settings").delete().eq("user_id", req.userId!);
-      if (error) throw error;
-      res.json({ settings: { configured: false } });
-    } catch (error) { next(error); }
-  });
-
   app.post("/api/ai/test", auth, async (req: UserRequest, res, next) => {
     try {
-      const { data, error } = await req.supabase!.from("user_ai_settings").select("*").eq("user_id", req.userId!).maybeSingle();
+      if (!requirePlatformOwner(req, res)) return;
+      const { data, error } = await platformAdmin().from("platform_ai_settings").select("*").eq("id", 1).maybeSingle();
       if (error) throw error;
-      if (!data) return res.status(400).json({ error: { code: "AI_NOT_CONFIGURED", message: "Save your provider and API key first." } });
+      if (!data) return res.status(400).json({ error: { code: "AI_NOT_CONFIGURED", message: "Save the platform AI provider first." } });
       await generateWithProvider(data.provider as AiProvider, data.model, decryptSecret(data), "Reply with: ViralLens connection successful.", [{ document_name: "Connection test", page_number: 1, version: 1, content: "This is a provider connectivity test." }]);
       res.json({ success: true, provider: data.provider, model: data.model });
     } catch (error) { next(error); }
@@ -342,7 +329,7 @@ export function createApp() {
       }));
       const evidence = buildEvidenceAnswer(parsed.data.question, passages);
       if (!passages.length) return res.json({ ...evidence, mode: "evidence" });
-      const { data: aiSettings, error: settingsError } = await req.supabase!.from("user_ai_settings").select("*").eq("user_id", req.userId!).maybeSingle();
+      const { data: aiSettings, error: settingsError } = await platformAdmin().from("platform_ai_settings").select("*").eq("id", 1).maybeSingle();
       if (settingsError) throw settingsError;
       if (!aiSettings) return res.json({ ...evidence, mode: "evidence", aiConfigured: false });
       try {
