@@ -27,7 +27,7 @@ function clientFor(token: string) {
 
 async function auth(req: UserRequest, res: Response, next: NextFunction) {
   try {
-    const token = req.headers.authorization?.replace(/^Bearer\s+/i, "");
+    const token = req.headers.authorization?.replace(/^Bearer\\s+/i, "");
     if (!token) return res.status(401).json({ error: { code: "AUTH_REQUIRED", message: "Sign in to continue." } });
     const supabase = clientFor(token);
     const { data, error } = await supabase.auth.getUser(token);
@@ -363,7 +363,7 @@ export function createApp() {
     try {
       if (!requirePlatformOwner(req, res)) return;
       const provider = req.body?.provider as AiProvider;
-      if (!Object.hasOwn(aiModels, provider)) return res.status(400).json({ error: { code: "INVALID_PROVIDER", message: "Choose a supported AI provider." } });
+      if (!Object.prototype.hasOwnProperty.call(aiModels, provider)) return res.status(400).json({ error: { code: "INVALID_PROVIDER", message: "Choose a supported AI provider." } });
       let apiKey = String(req.body?.apiKey ?? "").trim();
       if (!apiKey) {
         const { data: saved, error: savedError } = await platformAdmin().from("platform_ai_settings").select("*").eq("id", 1).maybeSingle();
@@ -387,7 +387,7 @@ export function createApp() {
         if (provider === "gemini") return (item.supportedGenerationMethods ?? []).includes("generateContent");
         if (provider === "anthropic") return !item.type || item.type === "model";
         return !/(embed|whisper|dall-e|moderation|tts|transcri|realtime|audio|image)/i.test(id);
-      }).map((item: any) => ({ value: String(item.name ?? item.id).replace(/^models\//, ""), label: String(item.displayName ?? item.id ?? item.name).replace(/^models\//, "") }));
+      }).map((item: any) => ({ value: String(item.name ?? item.id).replace(/^models\\//, ""), label: String(item.displayName ?? item.id ?? item.name).replace(/^models\\//, "") }));
       res.json({ provider, models, count: models.length, fetchedAt: new Date().toISOString() });
     } catch (error) { next(error); }
   });
@@ -398,7 +398,7 @@ export function createApp() {
       const provider = req.body?.provider as AiProvider;
       const model = String(req.body?.model ?? "");
       const apiKey = String(req.body?.apiKey ?? "").trim();
-      if (!Object.hasOwn(aiModels, provider) || !model || model.length > 200) return res.status(400).json({ error: { code: "INVALID_AI_CONFIG", message: "Choose a provider and model." } });
+      if (!Object.prototype.hasOwnProperty.call(aiModels, provider) || !model || model.length > 200) return res.status(400).json({ error: { code: "INVALID_AI_CONFIG", message: "Choose a provider and model." } });
       const admin = platformAdmin();
       const { data: existing, error: existingError } = await admin.from("platform_ai_settings").select("*").eq("id", 1).maybeSingle();
       if (existingError) throw existingError;
