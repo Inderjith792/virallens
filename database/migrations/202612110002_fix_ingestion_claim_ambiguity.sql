@@ -4,7 +4,7 @@ returns table(job_id uuid, document_id uuid, version_id uuid, owner_id uuid, sto
 language plpgsql
 security definer
 set search_path = public
-as $
+as $$
 #variable_conflict use_column
 declare
   expired_job record;
