@@ -12,6 +12,18 @@ test("chunking keeps page identity and respects size", () => {
   assert.ok(chunks.every((chunk) => chunk.page === 4 && chunk.content.length <= 500));
 });
 
+test("chunk indices are globally unique across multiple pages", () => {
+  const chunks = chunkPages([
+    { page: 1, text: "first page content ".repeat(80) },
+    { page: 2, text: "second page content ".repeat(80) },
+    { page: 3, text: "third page content ".repeat(80) }
+  ], 200, 20);
+  assert.ok(chunks.length > 3);
+  assert.deepEqual(chunks.map((chunk) => chunk.index), Array.from({ length: chunks.length }, (_, index) => index));
+  assert.equal(new Set(chunks.map((chunk) => chunk.index)).size, chunks.length);
+  assert.deepEqual([...new Set(chunks.map((chunk) => chunk.page))], [1, 2, 3]);
+});
+
 test("answer engine abstains when evidence is unrelated", () => {
   const result = buildEvidenceAnswer("What is the termination notice period?", [{
     content: "The registered office is in Chennai.", page_number: 2, document_name: "Agreement.pdf",
