@@ -191,7 +191,7 @@ returns table(job_id uuid, document_id uuid, version_id uuid, owner_id uuid, sto
 language plpgsql
 security definer
 set search_path = public
-as $
+as $$
 #variable_conflict use_column
 declare
   expired_job record;
@@ -243,7 +243,7 @@ begin
   select c.id, c.document_id, c.version_id, c.owner_id, c.storage_key, c.attempts
   from claimed c;
 end;
-$;
+$$;
 
 create or replace function public.complete_document_ingestion_job(target_job_id uuid, target_worker_id text)
 returns void
