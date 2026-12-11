@@ -205,3 +205,49 @@ button, input { font: inherit; }
   .auth-glow,.auth-card { animation:none!important; }
   .auth-submit { transition:none; }
 }
+
+
+/* Colorful, compact evidence drawer: sources are visible on demand, not as a long block. */
+.source-dock {
+  margin-top:16px;
+  border:1px solid rgba(167,139,250,.2);
+  border-radius:15px;
+  overflow:hidden;
+  background:linear-gradient(115deg,rgba(250,245,255,.78),rgba(253,242,248,.72) 55%,rgba(239,246,255,.78));
+}
+.source-dock-toggle {
+  display:flex;align-items:center;gap:11px;padding:10px 12px;
+  cursor:pointer;list-style:none;color:#4c1d95;
+  transition:background .18s ease;
+}
+.source-dock-toggle::-webkit-details-marker { display:none; }
+.source-dock-toggle:hover { background:rgba(255,255,255,.65); }
+.source-dock-icon {
+  display:grid;place-items:center;flex:0 0 32px;height:32px;border-radius:11px;
+  color:white;font-size:15px;background:linear-gradient(135deg,#7c3aed,#c026d3 58%,#f472b6);
+  box-shadow:0 4px 10px rgba(147,51,234,.18);
+}
+.source-dock-arrow { font-size:18px;color:#8b5cf6;transition:transform .18s ease; }
+.source-dock[open] .source-dock-arrow { transform:rotate(180deg); }
+.source-dock-list { display:grid;gap:7px;padding:0 10px 10px;animation:panel-enter .18s ease both; }
+.source-item {
+  overflow:hidden;border:1px solid rgba(196,181,253,.28);border-radius:11px;
+  background:rgba(255,255,255,.82);
+}
+.source-item summary {
+  display:flex;align-items:center;gap:10px;padding:9px 10px;cursor:pointer;list-style:none;
+}
+.source-item summary::-webkit-details-marker { display:none; }
+.source-item summary:hover { background:linear-gradient(90deg,#faf5ff,#fdf2f8); }
+.source-item-number {
+  display:grid;place-items:center;flex:0 0 27px;height:27px;border-radius:9px;
+  color:#7c3aed;font-size:10px;font-weight:800;
+  background:linear-gradient(135deg,#ede9fe,#fce7f3);
+}
+.source-item-chevron { color:#a78bfa;font-size:15px;transition:transform .18s ease; }
+.source-item[open] .source-item-chevron { transform:rotate(45deg); }
+.source-item-excerpt {
+  margin:0 10px 10px 47px;padding:10px 11px;border-left:3px solid #c4b5fd;
+  border-radius:0 9px 9px 0;background:linear-gradient(100deg,#faf5ff,#fff7fb);
+  color:#64748b;font-size:11px;line-height:1.65;
+}
