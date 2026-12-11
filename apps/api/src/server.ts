@@ -258,8 +258,14 @@ export function createApp() {
       if (!requirePlatformOwner(req, res)) return;
       const provider = req.body?.provider as AiProvider;
       if (!Object.hasOwn(aiModels, provider)) return res.status(400).json({ error: { code: "INVALID_PROVIDER", message: "Choose a supported AI provider." } });
-      const apiKey = String(req.body?.apiKey ?? "").trim();
-      if (apiKey.length < 12 || apiKey.length > 500) return res.status(400).json({ error: { code: "INVALID_API_KEY", message: "Enter a valid API key to discover models." } });
+      let apiKey = String(req.body?.apiKey ?? "").trim();
+      if (!apiKey) {
+        const { data: saved, error: savedError } = await platformAdmin().from("platform_ai_settings").select("*").eq("id", 1).maybeSingle();
+        if (savedError) throw savedError;
+        if (!saved || saved.provider !== provider) return res.status(400).json({ error: { code: "API_KEY_REQUIRED", message: "Enter a key for this provider, or select your already configured provider." } });
+        apiKey = decryptSecret(saved);
+      }
+      if (apiKey.length < 12 || apiKey.length > 500) return res.status(400).json({ error: { code: "INVALID_API_KEY", message: "The configured provider key is invalid. Replace it to continue." } });
       let endpoint: string;
       let headers: Record<string, string>;
       if (provider === "gemini") { endpoint = "https://generativelanguage.googleapis.com/v1beta/models?key=" + encodeURIComponent(apiKey); headers = {}; }
@@ -287,9 +293,19 @@ export function createApp() {
       const model = String(req.body?.model ?? "");
       const apiKey = String(req.body?.apiKey ?? "").trim();
       if (!Object.hasOwn(aiModels, provider) || !model || model.length > 200) return res.status(400).json({ error: { code: "INVALID_AI_CONFIG", message: "Choose a provider and model." } });
-      if (apiKey.length < 12 || apiKey.length > 500) return res.status(400).json({ error: { code: "INVALID_API_KEY", message: "Enter a valid API key." } });
-      const encrypted = encryptSecret(apiKey);
-      const { error } = await platformAdmin().from("platform_ai_settings").upsert({ id: 1, provider, model, ...encrypted, updated_at: new Date().toISOString() }, { onConflict: "id" });
+      const admin = platformAdmin();
+      const { data: existing, error: existingError } = await admin.from("platform_ai_settings").select("*").eq("id", 1).maybeSingle();
+      if (existingError) throw existingError;
+      let encrypted: ReturnType<typeof encryptSecret>;
+      if (apiKey) {
+        if (apiKey.length < 12 || apiKey.length > 500) return res.status(400).json({ error: { code: "INVALID_API_KEY", message: "Enter a valid API key." } });
+        encrypted = encryptSecret(apiKey);
+      } else if (existing && existing.provider === provider) {
+        encrypted = { api_key_ciphertext: existing.api_key_ciphertext, api_key_iv: existing.api_key_iv, api_key_tag: existing.api_key_tag };
+      } else {
+        return res.status(400).json({ error: { code: "API_KEY_REQUIRED", message: "Enter an API key when configuring a new provider." } });
+      }
+      const { error } = await admin.from("platform_ai_settings").upsert({ id: 1, provider, model, ...encrypted, updated_at: new Date().toISOString() }, { onConflict: "id" });
       if (error) throw error;
       res.json({ settings: { provider, model, configured: true } });
     } catch (error) { next(error); }
