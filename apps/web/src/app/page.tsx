@@ -96,7 +96,7 @@ export default function Home() {
       const models = (data?.models ?? []) as Array<{ value: string; label: string }>;
       setAvailableModels(models);
       if (models.length) {
-        setAiModel((current) => models.some((model) => model.value === current) ? current : models[0].value);
+        setAiModel((current) => models.some((model) => model.value === current) ? current : (models[0]?.value ?? ""));
         setNotice(`Loaded ${models.length} available models from ${provider}.`);
       } else {
         setAiModel("");
