@@ -27,7 +27,7 @@ function clientFor(token: string) {
 
 async function auth(req: UserRequest, res: Response, next: NextFunction) {
   try {
-    const token = req.headers.authorization?.replace(/^Bearer\\s+/i, "");
+    const token = req.headers.authorization?.replace(/^Bearer\s+/i, "");
     if (!token) return res.status(401).json({ error: { code: "AUTH_REQUIRED", message: "Sign in to continue." } });
     const supabase = clientFor(token);
     const { data, error } = await supabase.auth.getUser(token);
