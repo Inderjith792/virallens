@@ -11,7 +11,7 @@ type AiProvider = "openai" | "gemini" | "anthropic" | "groq";
 type AiSettings = { provider: AiProvider; model: string; configured: boolean };
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
-const api = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000").replace(/\/$/, "");
+const api = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/$/, "");
 
 function renderInlineMarkdown(
   value: string,
@@ -310,12 +310,34 @@ export default function Home() {
       setNotice("This PDF is larger than the 25 MB upload limit.");
       return;
     }
+    if (!supabase) {
+      setNotice("Supabase is not configured.");
+      return;
+    }
     setBusy(true);
-    setNotice(id ? "Indexing replacement version…" : "Uploading and indexing PDF…");
+    setNotice(id ? "Preparing replacement version…" : "Preparing PDF upload…");
+    let uploadedPath: string | null = null;
     try {
-      const form = new FormData();
-      form.append("file", file);
-      const result = await apiRequest(id ? `/api/documents/${id}/versions` : "/api/documents", { method: "POST", body: form });
+      const intent = await apiRequest("/api/documents/upload-intent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: file.name, size: file.size, ...(id ? { documentId: id } : {}) })
+      });
+      uploadedPath = intent.storageKey as string;
+      const { error: uploadError } = await supabase.storage
+        .from(process.env.NEXT_PUBLIC_SUPABASE_STORAGE_BUCKET ?? "documents")
+        .upload(uploadedPath, file, { contentType: "application/pdf", upsert: false });
+      if (uploadError) throw uploadError;
+
+      setNotice("Verifying PDF and queueing indexing…");
+      const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+      const sha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+      const result = await apiRequest("/api/documents/complete-upload", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ documentId: intent.documentId, storageKey: uploadedPath, name: file.name, sha256 })
+      });
+      uploadedPath = null;
       setNotice(id
         ? `Version ${result.version} is queued for indexing. It will become active after processing succeeds.`
         : "Your PDF is safely uploaded and queued for indexing.");
@@ -323,6 +345,9 @@ export default function Home() {
       await loadDocs();
       if (id) await loadVersions(id);
     } catch (error) {
+      if (uploadedPath) {
+        await supabase.storage.from(process.env.NEXT_PUBLIC_SUPABASE_STORAGE_BUCKET ?? "documents").remove([uploadedPath]);
+      }
       setNotice(error instanceof Error ? error.message : "PDF processing failed.");
     } finally { setBusy(false); }
   }
