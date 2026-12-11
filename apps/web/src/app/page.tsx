@@ -93,8 +93,6 @@ export default function Home() {
   const [availableModels, setAvailableModels] = useState<Array<{ value: string; label: string }>>([]);
   const [modelsBusy, setModelsBusy] = useState(false);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
-  const [puzzleIndex, setPuzzleIndex] = useState<0 | 1 | 2>(0);
-  const [puzzleChoice, setPuzzleChoice] = useState<number | null>(null);
   const [showGames, setShowGames] = useState(false);
   const [activeGame, setActiveGame] = useState<"choose" | "iq" | "jigsaw">("choose");
   const [puzzleIndex, setPuzzleIndex] = useState<0 | 1 | 2>(0);
@@ -140,7 +138,6 @@ export default function Home() {
   };
   const puzzles = [{ prompt: "What comes next?", sequence: "2 · 4 · 8 · 16 · ?", choices: [24,30,32,36], answer: 32, hint: "Each number doubles." }, { prompt: "Find the missing number", sequence: "3 · 6 · 11 · 18 · ?", choices: [25,26,27,28], answer: 27, hint: "Add 3, then 5, then 7, then 9." }, { prompt: "Complete the pattern", sequence: "1 · 1 · 2 · 3 · 5 · ?", choices: [6,7,8,9], answer: 8, hint: "Add the previous two numbers." }] as const;
   const activePuzzle = puzzles[puzzleIndex];
-  const isPlatformOwner = user?.email?.toLowerCase() === "indru.01@gmail.com";
 
   const getToken = useCallback(async () => {
     if (!supabase) throw new Error("Supabase is not configured.");
