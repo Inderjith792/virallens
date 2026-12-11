@@ -33,6 +33,8 @@ export default function Home() {
   const [aiModel, setAiModel] = useState("llama-3.3-70b-versatile");
   const [aiKey, setAiKey] = useState("");
   const [aiBusy, setAiBusy] = useState(false);
+  const [availableModels, setAvailableModels] = useState<Array<{ value: string; label: string }>>([]);
+  const [modelsBusy, setModelsBusy] = useState(false);
 
   const getToken = useCallback(async () => {
     if (!supabase) throw new Error("Supabase is not configured.");
@@ -87,12 +89,25 @@ export default function Home() {
     }).catch((error) => setNotice(error instanceof Error ? error.message : "Could not load AI settings."));
   }, [user, apiRequest]);
 
-  const modelOptions: Record<AiProvider, Array<{ value: string; label: string }>> = {
-    openai: [{ value: "gpt-4.1-mini", label: "GPT-4.1 mini" }, { value: "gpt-4.1", label: "GPT-4.1" }],
-    gemini: [{ value: "gemini-2.5-flash", label: "Gemini 2.5 Flash" }, { value: "gemini-2.5-pro", label: "Gemini 2.5 Pro" }],
-    anthropic: [{ value: "claude-sonnet-4-5", label: "Claude Sonnet 4.5" }, { value: "claude-haiku-4-5", label: "Claude Haiku 4.5" }],
-    groq: [{ value: "llama-3.3-70b-versatile", label: "Llama 3.3 70B" }, { value: "openai/gpt-oss-120b", label: "GPT-OSS 120B" }]
-  };
+  async function refreshAiModels(provider = aiProvider, apiKey = aiKey) {
+    setModelsBusy(true);
+    try {
+      const data = await apiRequest("/api/ai/models", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider, apiKey }) });
+      const models = (data?.models ?? []) as Array<{ value: string; label: string }>;
+      setAvailableModels(models);
+      if (models.length) {
+        setAiModel((current) => models.some((model) => model.value === current) ? current : models[0].value);
+        setNotice(`Loaded ${models.length} available models from ${provider}.`);
+      } else {
+        setAiModel("");
+        setNotice("The provider returned no compatible text-generation models for this API key.");
+      }
+    } catch (error) {
+      setAvailableModels([]);
+      setAiModel("");
+      setNotice(error instanceof Error ? error.message : "Could not load provider models.");
+    } finally { setModelsBusy(false); }
+  }
   async function saveAiSettings() {
     setAiBusy(true);
     try {
@@ -275,12 +290,12 @@ export default function Home() {
       {showAiSettings && <section className="mx-auto mt-5 max-w-7xl rounded-2xl border bg-white p-5">
         <div className="flex items-center justify-between gap-3"><div><h2 className="font-semibold">Your AI provider</h2><p className="mt-1 text-xs text-black/50">Connect your own API key. It is encrypted before being stored and never sent to the browser again.</p></div><span className={aiSettings.configured ? "rounded-full bg-emerald-50 px-3 py-1 text-xs text-emerald-700" : "rounded-full bg-amber-50 px-3 py-1 text-xs text-amber-700"}>{aiSettings.configured ? "Connected" : "Evidence-only mode"}</span></div>
         <div className="mt-4 grid gap-3 md:grid-cols-3">
-          <label className="text-xs font-medium">Provider<select className="mt-2 w-full rounded-xl border p-3 text-sm" value={aiProvider} onChange={(event) => { const value = event.target.value as AiProvider; setAiProvider(value); setAiModel(modelOptions[value]?.[0]?.value ?? ""); }}><option value="groq">Groq</option><option value="openai">OpenAI</option><option value="gemini">Google Gemini</option><option value="anthropic">Anthropic Claude</option></select></label>
-          <label className="text-xs font-medium">Model<select className="mt-2 w-full rounded-xl border p-3 text-sm" value={aiModel} onChange={(event) => setAiModel(event.target.value)}>{modelOptions[aiProvider].map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
+          <label className="text-xs font-medium">Provider<select className="mt-2 w-full rounded-xl border p-3 text-sm" value={aiProvider} onChange={(event) => { const value = event.target.value as AiProvider; setAiProvider(value); setAiModel(""); setAvailableModels([]); }}>{/* provider options */}<option value="groq">Groq</option><option value="openai">OpenAI</option><option value="gemini">Google Gemini</option><option value="anthropic">Anthropic Claude</option></select></label>
+          <label className="text-xs font-medium">Available model<select className="mt-2 w-full rounded-xl border p-3 text-sm" value={aiModel} onChange={(event) => setAiModel(event.target.value)} disabled={!availableModels.length || modelsBusy}><option value="">{modelsBusy ? "Loading models…" : "Refresh models to load options"}</option>{availableModels.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
           <label className="text-xs font-medium">API key<input className="mt-2 w-full rounded-xl border p-3 text-sm" type="password" autoComplete="new-password" placeholder={aiSettings.configured ? "Enter a new key to replace saved key" : "Paste your API key"} value={aiKey} onChange={(event) => setAiKey(event.target.value)} /></label>
         </div>
-        <div className="mt-4 flex flex-wrap items-center gap-2"><button disabled={aiBusy || aiKey.trim().length < 12} onClick={() => void saveAiSettings()} className="rounded-xl bg-ink px-4 py-2 text-sm text-white disabled:opacity-40">{aiBusy ? "Please wait…" : "Save provider"}</button><button disabled={aiBusy || !aiSettings.configured} onClick={() => void testAiSettings()} className="rounded-xl border px-4 py-2 text-sm disabled:opacity-40">Test connection</button><button disabled={aiBusy || !aiSettings.configured} onClick={() => void removeAiSettings()} className="rounded-xl border px-4 py-2 text-sm text-rose-600 disabled:opacity-40">Remove key</button></div>
-        <p className="mt-3 text-[11px] text-black/45">Your key is encrypted at rest. AI answers use retrieved document passages; evidence-only fallback remains available.</p>
+        <div className="mt-4 flex flex-wrap items-center gap-2"><button disabled={modelsBusy || (!aiKey.trim() && !aiSettings.configured)} onClick={() => void refreshAiModels()} className="rounded-xl border px-4 py-2 text-sm disabled:opacity-40">{modelsBusy ? "Loading models…" : "Refresh available models"}</button><button disabled={aiBusy || !aiModel || aiKey.trim().length < 12} onClick={() => void saveAiSettings()} className="rounded-xl bg-ink px-4 py-2 text-sm text-white disabled:opacity-40">{aiBusy ? "Please wait…" : "Save provider"}</button><button disabled={aiBusy || !aiSettings.configured} onClick={() => void testAiSettings()} className="rounded-xl border px-4 py-2 text-sm disabled:opacity-40">Test connection</button><button disabled={aiBusy || !aiSettings.configured} onClick={() => void removeAiSettings()} className="rounded-xl border px-4 py-2 text-sm text-rose-600 disabled:opacity-40">Remove key</button></div>
+        <p className="mt-3 text-[11px] text-black/45">Models are fetched directly from your selected provider using your API key. Only compatible text-generation models are shown. Your key is encrypted at rest.</p>
       </section>}
       <div className="mx-auto grid max-w-7xl gap-6 p-5 lg:grid-cols-[340px_1fr]">
         <aside className="rounded-2xl border bg-white p-5">
