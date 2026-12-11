@@ -51,11 +51,13 @@ export async function extractPdfPages(buffer: Buffer): Promise<ExtractedPage[]> 
 
 export function chunkPages(pages: ExtractedPage[], maxChars = 1800, overlap = 220): TextChunk[] {
   const chunks: TextChunk[] = [];
+  // chunk_index is unique across an entire document version in PostgreSQL,
+  // not merely within one page. Keep it monotonic across all readable pages.
+  let nextChunkIndex = 0;
   for (const page of pages) {
     const text = page.text.replace(/\u0000/g, " ").replace(/[ \t]+/g, " ").trim();
     if (!text) continue;
     let start = 0;
-    let index = 0;
     while (start < text.length) {
       let end = Math.min(start + maxChars, text.length);
       if (end < text.length) {
@@ -63,7 +65,7 @@ export function chunkPages(pages: ExtractedPage[], maxChars = 1800, overlap = 22
         if (boundary > start + Math.floor(maxChars * 0.65)) end = boundary + 1;
       }
       const content = text.slice(start, end).trim();
-      if (content) chunks.push({ page: page.page, index: index++, content });
+      if (content) chunks.push({ page: page.page, index: nextChunkIndex++, content });
       if (end >= text.length) break;
       start = Math.max(start + 1, end - overlap);
     }
