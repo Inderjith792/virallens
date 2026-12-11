@@ -284,8 +284,14 @@ export function createApp() {
     try {
       const provider = req.body?.provider as AiProvider;
       const model = String(req.body?.model ?? "");
-      const apiKey = String(req.body?.apiKey ?? "").trim();
+      let apiKey = String(req.body?.apiKey ?? "").trim();
       if (!Object.hasOwn(aiModels, provider) || !model || model.length > 200) return res.status(400).json({ error: { code: "INVALID_AI_CONFIG", message: "Choose a valid provider and model returned by its model catalogue." } });
+      if (!apiKey) {
+        const { data: existing, error: existingError } = await req.supabase!.from("user_ai_settings").select("*").eq("user_id", req.userId!).maybeSingle();
+        if (existingError) throw existingError;
+        if (!existing || existing.provider !== provider) return res.status(400).json({ error: { code: "API_KEY_REQUIRED", message: "Enter an API key for this provider before saving." } });
+        apiKey = decryptSecret(existing);
+      }
       if (apiKey.length < 12 || apiKey.length > 500) return res.status(400).json({ error: { code: "INVALID_API_KEY", message: "Enter a valid API key." } });
       const encrypted = encryptSecret(apiKey);
       const { error } = await req.supabase!.from("user_ai_settings").upsert({ user_id: req.userId!, provider, model, ...encrypted, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
