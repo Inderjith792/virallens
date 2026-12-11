@@ -14,42 +14,60 @@ const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
 const api = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000").replace(/\/$/, "");
 
 function renderInlineMarkdown(value: string) {
-  return value.split(/(\\*\\*[^*]+\\*\\*|\\*[^*]+\\*)/g).map((part, index) => {
+  return value.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g).map((part, index) => {
     if (part.startsWith("**") && part.endsWith("**")) return <strong key={index} className="font-semibold text-violet-950">{part.slice(2, -2)}</strong>;
     if (part.startsWith("*") && part.endsWith("*")) return <em key={index}>{part.slice(1, -1)}</em>;
     return <span key={index}>{part}</span>;
   });
 }
 
+type MarkdownBlock =
+  | { type: "paragraph"; lines: string[] }
+  | { type: "heading"; text: string }
+  | { type: "list"; lines: string[]; ordered: boolean };
+
 function MarkdownAnswer({ content }: { content: string }) {
-  const lines = content.split(/\\r?\\n/);
-  const blocks: Array<{ type: "paragraph" | "heading" | "list"; lines: string[]; ordered?: boolean }> = [];
-  for (const raw of lines) {
+  const blocks: MarkdownBlock[] = [];
+  for (const raw of content.split(/\r?\n/)) {
     const line = raw.trim();
-    if (!line) { const lastBlock = blocks[blocks.length - 1]; if (lastBlock?.type === "paragraph" && lastBlock.lines.length > 0) blocks.push({ type: "paragraph", lines: [] }); continue; }
-    const heading = line.match(/^#{1,3}\\s+(.+)$/);
-    const bullet = line.match(/^[-*]\\s+(.+)$/);
-    const numbered = line.match(/^\\d+[.)]\\s+(.+)$/);
-    if (heading) blocks.push({ type: "heading", lines: [heading[1] ?? line] });
-    else if (bullet || numbered) {
-      const ordered = !!numbered;
-      const previous = blocks[blocks.length - 1];
-      if (previous?.type === "list" && previous.ordered === ordered) previous.lines.push(((bullet ?? numbered)?.[1] ?? line));
-      else blocks.push({ type: "list", lines: [((bullet ?? numbered)?.[1] ?? line)], ordered });
-    } else {
-      const previous = blocks[blocks.length - 1];
-      if (previous?.type === "paragraph") previous.lines.push(line);
-      else blocks.push({ type: "paragraph", lines: [line] });
+    if (!line) continue;
+
+    const headingMatch = line.match(/^#{1,3}\s+(.+)$/);
+    if (headingMatch) {
+      blocks.push({ type: "heading", text: headingMatch[1] ?? line });
+      continue;
     }
+
+    const bulletMatch = line.match(/^[-*]\s+(.+)$/);
+    const numberedMatch = line.match(/^\d+[.)]\s+(.+)$/);
+    if (bulletMatch || numberedMatch) {
+      const ordered = numberedMatch !== null;
+      const itemText = (ordered ? numberedMatch?.[1] : bulletMatch?.[1]) ?? line;
+      const previous = blocks[blocks.length - 1];
+      if (previous?.type === "list" && previous.ordered === ordered) previous.lines.push(itemText);
+      else blocks.push({ type: "list", lines: [itemText], ordered });
+      continue;
+    }
+
+    const previous = blocks[blocks.length - 1];
+    if (previous?.type === "paragraph") previous.lines.push(line);
+    else blocks.push({ type: "paragraph", lines: [line] });
   }
-  return <div className="markdown-answer space-y-3">{blocks.filter((block) => block.lines.length > 0).map((block, index) => {
-    if (block.type === "heading") return <h3 key={index} className="pt-1 font-semibold text-violet-950">{renderInlineMarkdown(block.lines[0])}</h3>;
-    if (block.type === "list") {
-      const Tag = block.ordered ? "ol" : "ul";
-      return <Tag key={index} className={block.ordered ? "list-decimal space-y-1 pl-5" : "list-disc space-y-1 pl-5"}>{block.lines.map((line, itemIndex) => <li key={itemIndex}>{renderInlineMarkdown(line)}</li>)}</Tag>;
-    }
-    return <p key={index} className="whitespace-pre-wrap leading-7">{block.lines.map((line, lineIndex) => <span key={lineIndex}>{lineIndex > 0 && <br />}{renderInlineMarkdown(line)}</span>)}</p>;
-  })}</div>;
+
+  return (
+    <div className="markdown-answer space-y-3">
+      {blocks.map((block, index) => {
+        if (block.type === "heading") {
+          return <h3 key={index} className="pt-1 font-semibold text-violet-950">{renderInlineMarkdown(block.text)}</h3>;
+        }
+        if (block.type === "list") {
+          const Tag = block.ordered ? "ol" : "ul";
+          return <Tag key={index} className={block.ordered ? "list-decimal space-y-1 pl-5" : "list-disc space-y-1 pl-5"}>{block.lines.map((line, itemIndex) => <li key={itemIndex}>{renderInlineMarkdown(line)}</li>)}</Tag>;
+        }
+        return <p key={index} className="whitespace-pre-wrap leading-7">{block.lines.map((line, lineIndex) => <span key={lineIndex}>{lineIndex > 0 && <br />}{renderInlineMarkdown(line)}</span>)}</p>;
+      })}
+    </div>
+  );
 }
 
 export default function Home() {
