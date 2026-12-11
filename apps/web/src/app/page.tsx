@@ -107,7 +107,6 @@ export default function Home() {
   const [versions, setVersions] = useState<Record<string, Version[]>>({});
   const [expandedVersions, setExpandedVersions] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
-  const [expandedCitation, setExpandedCitation] = useState<string | null>(null);
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -512,26 +511,33 @@ export default function Home() {
             {messages.map((message, index) => (
               <article key={index} className={message.role === "user" ? "ml-auto max-w-[85%] rounded-2xl bg-ink p-4 text-sm text-white" : "max-w-[90%] rounded-2xl bg-stone-50 p-4 text-sm"}>
                 {message.role === "assistant" && <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-black/35">ViralLens</p>}
-                <MarkdownAnswer content={message.content} citations={message.citations ?? []} onCitationClick={(citationIndex) => setExpandedCitation(`${index}-${citationIndex}`)} />
+                <MarkdownAnswer content={message.content} citations={message.citations ?? []} />
                 {message.insufficientEvidence && <p className="mt-3 text-xs text-amber-700">Insufficient evidence in selected sources.</p>}
-                {!!message.citations?.length && <div className="mt-4 border-t pt-3">
-                  <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-black/40">Sources</p>
-                  {message.citations.map((citation, citationIndex) => (
-                    <details
-                      key={citation.chunkId}
-                      id={`source-${index}-${citationIndex}`}
-                      open={expandedCitation === `${index}-${citationIndex}`}
-                      onToggle={(event) => {
-                        setExpandedCitation(event.currentTarget.open ? `${index}-${citationIndex}` : null);
-                      }}
-                      className="mb-2 rounded-lg border bg-white p-3"
-                    >
-                      <summary className="cursor-pointer text-xs font-medium">                        {citation.documentName} · Page {citation.page} · v{citation.version}
-                      </summary>
-                      <p className="mt-2 text-xs leading-5 text-black/60">{citation.excerpt}</p>
-                    </details>
-                  ))}
-                </div>}
+                {!!message.citations?.length && <details className="source-dock mt-4">
+                  <summary className="source-dock-toggle">
+                    <span className="source-dock-icon">✦</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-xs font-semibold">Evidence used</span>
+                      <span className="mt-0.5 block text-[10px] opacity-70">{message.citations.length} {message.citations.length === 1 ? "reference" : "references"} · Click to inspect</span>
+                    </span>
+                    <span className="source-dock-arrow">⌄</span>
+                  </summary>
+                  <div className="source-dock-list">
+                    {message.citations.map((citation, citationIndex) => (
+                      <details key={citation.chunkId} className="source-item">
+                        <summary>
+                          <span className="source-item-number">{String(citationIndex + 1).padStart(2, "0")}</span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-xs font-semibold">{citation.documentName}</span>
+                            <span className="mt-0.5 block text-[10px] text-slate-500">Page {citation.page} · Version {citation.version}</span>
+                          </span>
+                          <span className="source-item-chevron">＋</span>
+                        </summary>
+                        <p className="source-item-excerpt">{citation.excerpt}</p>
+                      </details>
+                    ))}
+                  </div>
+                </details>}
               </article>
             ))}
             {busy && <div className="assistant-thinking max-w-[90%] rounded-2xl p-4"><div className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-black/40">ViralLens is thinking</div><div className="flex items-center gap-2"><span className="thinking-dot" /><span className="thinking-dot delay-1" /><span className="thinking-dot delay-2" /><span className="ml-2 text-xs text-black/50">Reading context and composing a grounded answer…</span></div></div>}
