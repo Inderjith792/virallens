@@ -34,7 +34,8 @@ async function auth(req: UserRequest, res: Response, next: NextFunction) {
     if (error || !data.user) return res.status(401).json({ error: { code: "INVALID_SESSION", message: "Your session is invalid or expired." } });
     req.supabase = supabase;
     req.userId = data.user.id;
-    req.userEmail = data.user.email?.toLowerCase();
+    if (data.user.email) req.userEmail = data.user.email.toLowerCase();
+    else delete req.userEmail;
     next();
   } catch (error) { next(error); }
 }
