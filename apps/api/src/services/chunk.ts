@@ -127,10 +127,12 @@ function buildExtractiveSummary(passages: Array<{
       "\nThis is an extractive overview, not an AI-generated interpretation."
     ].join("\n"),
     insufficientEvidence: false,
-    citations: selected.map(({ sentence, passage }) => ({
+    // One citation per source chunk, even when the extractive summary
+    // selects multiple sentences from that same passage.
+    citations: [...new Map(selected.map(({ sentence, passage }) => [passage.chunk_id, {
       documentId: passage.document_id, documentName: passage.document_name, version: passage.version,
       page: passage.page_number, excerpt: sentence.slice(0, 1200), chunkId: passage.chunk_id
-    }))
+    }])).values()]
   };
 }
 
