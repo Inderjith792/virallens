@@ -156,6 +156,16 @@ export function createApp() {
       if (!documentId || !name || !/^[a-f0-9]{64}$/.test(sha256) || !storageKey.startsWith(`${owner}/${documentId}/`) || !storageKey.endsWith(".pdf")) {
         return res.status(400).json({ error: { code: "INVALID_UPLOAD", message: "The uploaded PDF metadata is invalid." } });
       }
+      if (isFirstVersion) {
+        const { data: existing } = await req.supabase!.from("documents").select("id").eq("id", documentId).maybeSingle();
+        if (existing) return res.status(409).json({ error: { code: "DOCUMENT_EXISTS", message: "This document upload has already been finalized." } });
+      } else {
+        const { data: existingDocument, error: existingDocumentError } = await req.supabase!.from("documents").select("id").eq("id", documentId).single();
+        if (existingDocumentError || !existingDocument) return res.status(404).json({ error: { code: "NOT_FOUND", message: "Document not found." } });
+        const { data: existingVersion, error: existingVersionError } = await req.supabase!.from("document_versions").select("id").eq("storage_key", storageKey).maybeSingle();
+        if (existingVersionError) throw existingVersionError;
+        if (existingVersion) return res.status(409).json({ error: { code: "UPLOAD_ALREADY_FINALIZED", message: "This version upload has already been finalized." } });
+      }
       const { data: file, error: downloadError } = await req.supabase!.storage.from(bucket).download(storageKey);
       if (downloadError || !file) throw downloadError ?? new Error("Uploaded PDF could not be verified in private storage.");
       const buffer = Buffer.from(await file.arrayBuffer());
