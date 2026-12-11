@@ -327,8 +327,8 @@ export default function Home() {
     } finally { setBusy(false); }
   }
 
-  async function ask() {
-    const value = question.trim();
+  async function ask(promptOverride?: string) {
+    const value = (promptOverride ?? question).trim();
     if (!value || busy) return;
     if (!selected.length) {
       setNotice("Select at least one document before asking a question.");
@@ -546,9 +546,9 @@ export default function Home() {
           <form className="chat-composer border-t p-4" onSubmit={(event) => { event.preventDefault(); void ask(); }}>
             {selected.length >= 2 && <div className="mb-3 flex flex-wrap items-center gap-2">
               <span className="mr-1 text-[10px] font-semibold uppercase tracking-wider text-violet-500">Quick actions</span>
-              <button type="button" disabled={busy} onClick={() => setQuestion("Compare the selected documents. Identify the main subject, purpose, important facts, dates, amounts, and any differences or connections between them. Give me a clear, concise summary and cite the relevant pages.")} className="quick-prompt">✦ Compare selected documents</button>
-              <button type="button" disabled={busy} onClick={() => setQuestion("Using the selected documents, identify any task, challenge, or requirements in one document and assess whether the person or profile described in another document has the relevant experience to complete it. Compare the requirements one by one, separate direct evidence from reasonable inference, identify any gaps, and give a clear overall assessment with supporting page references.")} className="quick-prompt">✓ Assess fit against a task</button>
-              <button type="button" disabled={busy} onClick={() => setQuestion("Summarise all selected documents together. Organise the summary by document, highlight the most important points, and explain any useful connections between them. Cite the relevant pages.")} className="quick-prompt">☷ Summarise all</button>
+              <button type="button" disabled={busy} onClick={() => void ask("Compare the selected documents. Identify the main subject, purpose, important facts, dates, amounts, and any differences or connections between them. Give me a clear, concise summary and cite the relevant pages.")} className="quick-prompt">✦ Compare selected documents</button>
+              <button type="button" disabled={busy} onClick={() => void ask("Using the selected documents, identify any task, challenge, or requirements in one document and assess whether the person or profile described in another document has the relevant experience to complete it. Compare the requirements one by one, separate direct evidence from reasonable inference, identify any gaps, and give a clear overall assessment with supporting page references.")} className="quick-prompt">✓ Assess fit against a task</button>
+              <button type="button" disabled={busy} onClick={() => void ask("Summarise all selected documents together. Organise the summary by document, highlight the most important points, and explain any useful connections between them. Cite the relevant pages.")} className="quick-prompt">☷ Summarise all</button>
             </div>}
             <div className="flex gap-2">
               <input value={question} onChange={(event) => setQuestion(event.target.value)} disabled={busy || !docs.length} placeholder={docs.length ? "Ask anything about your documents…" : "Upload a document to start"} className="chat-input min-w-0 flex-1 rounded-xl border px-4 py-3 text-sm" />
