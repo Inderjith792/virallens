@@ -75,7 +75,14 @@ export function chunkPages(pages: ExtractedPage[], maxChars = 1800, overlap = 22
 
 const STOP_WORDS = new Set(["a","an","and","are","as","at","be","been","being","by","can","could","did","do","does","for","from","has","have","how","i","in","into","is","it","its","may","me","of","on","or","our","please","should","that","the","their","them","there","these","this","to","was","we","were","what","when","where","which","who","why","will","with","would","you","your"]);
 
+export function isSummaryRequest(question: string): boolean {
+  return /\\b(summar(?:y|ize|ise|ise|izing|ising)|overview|key points|main points|main ideas)\\b/i.test(question);
+}
+
 export function buildSearchExpression(question: string): string {
+  // Summary intent must retrieve the selected document's full indexed text,
+  // not search for the literal word "summarise" inside the document.
+  if (isSummaryRequest(question)) return "";
   const terms = [...new Set((question.toLowerCase().match(/[a-z0-9][a-z0-9'-]*/g) ?? [])
     .filter((term) => term.length > 1 && !STOP_WORDS.has(term)))].slice(0, 18);
   return terms.map((term) => term.replace(/'/g, "")).filter(Boolean).join(" OR ");
@@ -90,6 +97,43 @@ function stemForMatch(term: string): string {
   return term;
 }
 
+function buildExtractiveSummary(passages: Array<{
+  content: string; page_number: number; document_name: string; chunk_id: string; document_id: string; version: number; rank?: number;
+}>) {
+  const candidates = passages.flatMap((passage) => passage.content
+    .split(/(?<=[.!?])\\s+|\\n+/)
+    .map((sentence) => sentence.trim())
+    .filter((sentence) => sentence.length >= 45)
+    .map((sentence) => ({ sentence, passage })));
+  const seen = new Set<string>();
+  const selected = candidates.filter(({ sentence }) => {
+    const key = sentence.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).slice(0, 8);
+  if (!selected.length) return {
+    answer: "The selected document is indexed, but it does not contain enough readable sentence-level text to produce an extractive summary.",
+    insufficientEvidence: true,
+    citations: []
+  };
+  return {
+    answer: [
+      "Extractive overview based on the selected document (source wording preserved):",
+      ...selected.map(({ sentence, passage }, index) =>
+        "\\n" + (index + 1) + ". “" + sentence + "” — " + passage.document_name +
+        ", page " + passage.page_number + ", version " + passage.version
+      ),
+      "\\nThis is an extractive overview, not an AI-generated interpretation."
+    ].join("\\n"),
+    insufficientEvidence: false,
+    citations: selected.map(({ sentence, passage }) => ({
+      documentId: passage.document_id, documentName: passage.document_name, version: passage.version,
+      page: passage.page_number, excerpt: sentence.slice(0, 1200), chunkId: passage.chunk_id
+    }))
+  };
+}
+
 export function buildEvidenceAnswer(question: string, passages: Array<{
   content: string; page_number: number; document_name: string; chunk_id: string; document_id: string; version: number; rank?: number;
 }>) {
@@ -97,6 +141,7 @@ export function buildEvidenceAnswer(question: string, passages: Array<{
     answer: "I couldn't find supporting information in the selected documents. Try different wording or check whether the relevant document is selected.",
     insufficientEvidence: true, citations: []
   };
+  if (isSummaryRequest(question)) return buildExtractiveSummary(passages);
   const terms = [...new Set((question.toLowerCase().match(/[a-z0-9][a-z0-9'-]*/g) ?? [])
     .filter((term) => term.length > 2 && !STOP_WORDS.has(term)).map(stemForMatch))];
   const ranked = passages.map((passage) => {
