@@ -76,7 +76,7 @@ export function chunkPages(pages: ExtractedPage[], maxChars = 1800, overlap = 22
 const STOP_WORDS = new Set(["a","an","and","are","as","at","be","been","being","by","can","could","did","do","does","for","from","has","have","how","i","in","into","is","it","its","may","me","of","on","or","our","please","should","that","the","their","them","there","these","this","to","was","we","were","what","when","where","which","who","why","will","with","would","you","your"]);
 
 export function isSummaryRequest(question: string): boolean {
-  return /\\b(summar(?:y|ize|ise|ise|izing|ising)|overview|key points|main points|main ideas)\\b/i.test(question);
+  return /summar(?:y|ize|ise|izing|ising)|overview|key points|main points|main ideas/i.test(question);
 }
 
 export function buildSearchExpression(question: string): string {
