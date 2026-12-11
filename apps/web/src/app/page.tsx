@@ -13,8 +13,29 @@ const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
 const api = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000").replace(/\/$/, "");
 
-function renderInlineMarkdown(value: string) {
-  return value.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g).map((part, index) => {
+function renderInlineMarkdown(
+  value: string,
+  citations: Citation[] = [],
+  onCitationClick?: (index: number) => void
+) {
+  return value.split(/(\\[S\\d+\\]|\\*\\*[^*]+\\*\\*|\\*[^*]+\\*)/g).map((part, index) => {
+    const sourceMatch = part.match(/^\\[S(\\d+)\\]$/);
+    if (sourceMatch) {
+      const citationIndex = Number(sourceMatch[1]) - 1;
+      const citation = citations[citationIndex];
+      if (!citation) return null;
+      return (
+        <button
+          key={index}
+          type="button"
+          className="citation-chip"
+          title={`Open ${citation.documentName}, page ${citation.page}`}
+          onClick={() => onCitationClick?.(citationIndex)}
+        >
+          {citationIndex + 1}
+        </button>
+      );
+    }
     if (part.startsWith("**") && part.endsWith("**")) return <strong key={index} className="font-semibold text-violet-950">{part.slice(2, -2)}</strong>;
     if (part.startsWith("*") && part.endsWith("*")) return <em key={index}>{part.slice(1, -1)}</em>;
     return <span key={index}>{part}</span>;
@@ -26,20 +47,26 @@ type MarkdownBlock =
   | { type: "heading"; text: string }
   | { type: "list"; lines: string[]; ordered: boolean };
 
-function MarkdownAnswer({ content }: { content: string }) {
+function MarkdownAnswer({
+  content,
+  citations = [],
+  onCitationClick
+}: {
+  content: string;
+  citations?: Citation[];
+  onCitationClick?: (index: number) => void;
+}) {
   const blocks: MarkdownBlock[] = [];
-  for (const raw of content.split(/\r?\n/)) {
+  for (const raw of content.split(/\\r?\\n/)) {
     const line = raw.trim();
     if (!line) continue;
-
-    const headingMatch = line.match(/^#{1,3}\s+(.+)$/);
+    const headingMatch = line.match(/^#{1,3}\\s+(.+)$/);
     if (headingMatch) {
       blocks.push({ type: "heading", text: headingMatch[1] ?? line });
       continue;
     }
-
-    const bulletMatch = line.match(/^[-*]\s+(.+)$/);
-    const numberedMatch = line.match(/^\d+[.)]\s+(.+)$/);
+    const bulletMatch = line.match(/^[-*]\\s+(.+)$/);
+    const numberedMatch = line.match(/^\\d+[.)]\\s+(.+)$/);
     if (bulletMatch || numberedMatch) {
       const ordered = numberedMatch !== null;
       const itemText = (ordered ? numberedMatch?.[1] : bulletMatch?.[1]) ?? line;
@@ -48,7 +75,6 @@ function MarkdownAnswer({ content }: { content: string }) {
       else blocks.push({ type: "list", lines: [itemText], ordered });
       continue;
     }
-
     const previous = blocks[blocks.length - 1];
     if (previous?.type === "paragraph") previous.lines.push(line);
     else blocks.push({ type: "paragraph", lines: [line] });
@@ -58,13 +84,13 @@ function MarkdownAnswer({ content }: { content: string }) {
     <div className="markdown-answer space-y-3">
       {blocks.map((block, index) => {
         if (block.type === "heading") {
-          return <h3 key={index} className="pt-1 font-semibold text-violet-950">{renderInlineMarkdown(block.text)}</h3>;
+          return <h3 key={index} className="pt-1 font-semibold text-violet-950">{renderInlineMarkdown(block.text, citations, onCitationClick)}</h3>;
         }
         if (block.type === "list") {
           const Tag = block.ordered ? "ol" : "ul";
-          return <Tag key={index} className={block.ordered ? "list-decimal space-y-1 pl-5" : "list-disc space-y-1 pl-5"}>{block.lines.map((line, itemIndex) => <li key={itemIndex}>{renderInlineMarkdown(line)}</li>)}</Tag>;
+          return <Tag key={index} className={block.ordered ? "list-decimal space-y-1 pl-5" : "list-disc space-y-1 pl-5"}>{block.lines.map((line, itemIndex) => <li key={itemIndex}>{renderInlineMarkdown(line, citations, onCitationClick)}</li>)}</Tag>;
         }
-        return <p key={index} className="whitespace-pre-wrap leading-7">{block.lines.map((line, lineIndex) => <span key={lineIndex}>{lineIndex > 0 && <br />}{renderInlineMarkdown(line)}</span>)}</p>;
+        return <p key={index} className="whitespace-pre-wrap leading-7">{block.lines.map((line, lineIndex) => <span key={lineIndex}>{lineIndex > 0 && <br />}{renderInlineMarkdown(line, citations, onCitationClick)}</span>)}</p>;
       })}
     </div>
   );
@@ -81,6 +107,7 @@ export default function Home() {
   const [versions, setVersions] = useState<Record<string, Version[]>>({});
   const [expandedVersions, setExpandedVersions] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
+  const [expandedCitation, setExpandedCitation] = useState<string | null>(null);
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -480,13 +507,24 @@ export default function Home() {
             {messages.map((message, index) => (
               <article key={index} className={message.role === "user" ? "ml-auto max-w-[85%] rounded-2xl bg-ink p-4 text-sm text-white" : "max-w-[90%] rounded-2xl bg-stone-50 p-4 text-sm"}>
                 {message.role === "assistant" && <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-black/35">ViralLens</p>}
-                <MarkdownAnswer content={message.content} />
+                <MarkdownAnswer content={message.content} citations={message.citations} onCitationClick={(citationIndex) => setExpandedCitation(`${index}-${citationIndex}`)} />
                 {message.insufficientEvidence && <p className="mt-3 text-xs text-amber-700">Insufficient evidence in selected sources.</p>}
                 {!!message.citations?.length && <div className="mt-4 border-t pt-3">
                   <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-black/40">Sources</p>
-                  {message.citations.map((citation) => (
-                    <details key={citation.chunkId} className="mb-2 rounded-lg border bg-white p-3">
-                      <summary className="cursor-pointer text-xs font-medium">{citation.documentName} · Page {citation.page} · v{citation.version}</summary>
+                  {message.citations.map((citation, citationIndex) => (
+                    <details
+                      key={citation.chunkId}
+                      id={`source-${index}-${citationIndex}`}
+                      open={expandedCitation === `${index}-${citationIndex}`}
+                      onToggle={(event) => {
+                        if (!event.currentTarget.open && expandedCitation === `${index}-${citationIndex}`) setExpandedCitation(null);
+                      }}
+                      className="mb-2 rounded-lg border bg-white p-3"
+                    >
+                      <summary className="cursor-pointer text-xs font-medium">
+                        <span className="mr-2 inline-grid h-5 w-5 place-items-center rounded-full bg-violet-100 text-[10px] font-bold text-violet-700">S{citationIndex + 1}</span>
+                        {citation.documentName} · Page {citation.page} · v{citation.version}
+                      </summary>
                       <p className="mt-2 text-xs leading-5 text-black/60">{citation.excerpt}</p>
                     </details>
                   ))}
