@@ -156,6 +156,7 @@ export function createApp() {
       if (!documentId || !name || !/^[a-f0-9]{64}$/.test(sha256) || !storageKey.startsWith(`${owner}/${documentId}/`) || !storageKey.endsWith(".pdf")) {
         return res.status(400).json({ error: { code: "INVALID_UPLOAD", message: "The uploaded PDF metadata is invalid." } });
       }
+      const isFirstVersion = storageKey === `${owner}/${documentId}/v1.pdf`;
       if (isFirstVersion) {
         const { data: existing } = await req.supabase!.from("documents").select("id").eq("id", documentId).maybeSingle();
         if (existing) return res.status(409).json({ error: { code: "DOCUMENT_EXISTS", message: "This document upload has already been finalized." } });
@@ -174,7 +175,6 @@ export function createApp() {
       const actualHash = createHash("sha256").update(buffer).digest("hex");
       if (actualHash !== sha256) throw new Error("The uploaded PDF failed its integrity check.");
 
-      const isFirstVersion = storageKey === `${owner}/${documentId}/v1.pdf`;
       if (isFirstVersion) {
         const { count, error: countError } = await req.supabase!.from("documents").select("id", { count: "exact", head: true });
         if (countError) throw countError;
