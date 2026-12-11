@@ -391,11 +391,16 @@ export default function Home() {
   }
 
   if (!user) return (
-    <main className="grid min-h-screen place-items-center p-6">
-      <section className="w-full max-w-md rounded-3xl border bg-white p-8 shadow-xl">
-        <div className="font-semibold">ViralLens</div>
-        <h1 className="mt-8 text-3xl font-semibold">{mode === "signin" ? "Welcome back" : "Create your account"}</h1>
-        <p className="mt-2 text-sm text-black/50">Private document intelligence. Evidence you can verify.</p>
+    <main className="auth-screen grid min-h-screen place-items-center overflow-hidden p-6">
+      <div className="auth-glow auth-glow-one" aria-hidden="true" />
+      <div className="auth-glow auth-glow-two" aria-hidden="true" />
+      <div className="auth-orbit auth-orbit-one" aria-hidden="true" />
+      <div className="auth-orbit auth-orbit-two" aria-hidden="true" />
+      <section className="auth-card relative z-10 w-full max-w-md rounded-3xl p-8">
+        <div className="auth-brand flex items-center gap-3"><span className="auth-brand-orb">V</span><span className="text-lg font-bold tracking-tight">ViralLens</span></div>
+        <div className="auth-eyebrow mt-8">PRIVATE DOCUMENT INTELLIGENCE</div>
+        <h1 className="mt-3 text-3xl font-semibold tracking-tight">{mode === "signin" ? "Welcome back" : "Create your account"}</h1>
+        <p className="mt-2 text-sm text-slate-500">Your documents. Clear answers. Evidence you can verify.</p>
         <form className="mt-8 space-y-4" onSubmit={(event) => { event.preventDefault(); void auth(); }}>
           <label className="block text-xs font-medium">Email
             <input className="mt-2 w-full rounded-xl border p-3 text-sm" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} />
@@ -403,9 +408,9 @@ export default function Home() {
           <label className="block text-xs font-medium">Password
             <input className="mt-2 w-full rounded-xl border p-3 text-sm" type="password" autoComplete={mode === "signin" ? "current-password" : "new-password"} minLength={8} required value={password} onChange={(event) => setPassword(event.target.value)} />
           </label>
-          <button disabled={busy} className="w-full rounded-xl bg-ink p-3 text-sm text-white disabled:opacity-50">{busy ? "Please wait…" : mode === "signin" ? "Sign in" : "Create account"}</button>
+          <button disabled={busy} className="auth-submit w-full rounded-xl p-3 text-sm font-semibold text-white disabled:opacity-50">{busy ? "Please wait…" : mode === "signin" ? "Sign in" : "Create account"}</button>
         </form>
-        <button className="mt-5 text-sm text-accent" onClick={() => setMode(mode === "signin" ? "signup" : "signin")}>{mode === "signin" ? "New here? Create an account" : "Already registered? Sign in"}</button>
+        <button className="auth-mode-link mt-5 text-sm font-medium" onClick={() => setMode(mode === "signin" ? "signup" : "signin")}>{mode === "signin" ? "New here? Create an account" : "Already registered? Sign in"}</button>
         {notice && <p role="status" className="mt-4 text-sm text-rose-600">{notice}</p>}
       </section>
     </main>
