@@ -1,6 +1,6 @@
-# ViralLens — Evidence-first document intelligence
+# ViralLens — Evidence-grounded conversational document intelligence
 
-ViralLens is deliberately LLM-free. It extracts searchable text from private PDFs, finds matching passages using PostgreSQL full-text search, and returns evidence excerpts with verifiable citations. No generative models, embeddings APIs or vector databases are used.
+ViralLens extracts searchable text from private PDFs, retrieves matching passages using PostgreSQL full-text search, and can use each user's own LLM provider to produce natural, conversational answers grounded in those passages. Evidence-only mode remains available as a fallback. No embeddings APIs or vector databases are required.
 
 ## Current capabilities
 
@@ -10,7 +10,9 @@ ViralLens is deliberately LLM-free. It extracts searchable text from private PDF
 - Local Tesseract OCR fallback for image-only pages in mixed or scanned PDFs. Language, page cap and render scale are configurable.
 - Durable asynchronous ingestion with leased jobs, retry/backoff, and atomic active-version switching. Upload requests return quickly while a separate worker extracts and indexes the PDF.
 - PostgreSQL full-text search ranks passages from the active, ready document version only.
-- Evidence-only answers quote matching source sentences and include document, page, version and passage citations.
+- Optional per-user BYOK conversational answers through OpenAI, Google Gemini, Anthropic Claude and Groq.
+- Provider API keys are encrypted at rest using AES-256-GCM with a server-only encryption key; plaintext keys are never returned to the frontend.
+- Evidence retrieval remains deterministic and source-grounded. AI answers receive retrieved passages, cite source markers, and fall back to evidence-only answers if the provider fails.
 - The answer engine abstains when retrieved evidence does not sufficiently match the question.
 - Authenticated version history, pending-processing status, automatic workspace refresh and owner-triggered retry for permanently failed ingestion.
 
@@ -21,7 +23,7 @@ ViralLens is deliberately LLM-free. It extracts searchable text from private PDF
 - For production, deploy the Next.js web app to Vercel (or another Node host), `Dockerfile.api` as the Express API service, and `Dockerfile.worker` as a long-running worker service. A Vercel serverless function is not a substitute for the continuously running ingestion worker.
 - OCR uses Tesseract.js. First use downloads the selected language data; deploy with outbound access or preconfigure the Tesseract cache. OCR is capped by `OCR_MAX_PAGES` to control memory and latency.
 - Table preservation is best-effort based on text positions exposed by the PDF text layer. Complex merged cells, charts, handwriting and unusual multi-column layouts need additional extraction and validation.
-- The API currently applies in-memory IP-based rate limits to upload and chat routes. Use a shared Redis-backed store for multi-instance deployments. Malware scanning, formal audit events, operational alerting and load testing remain required before a broad public launch.
+- Users configure their own provider and API key in the **AI settings** panel. Supported providers: OpenAI, Gemini, Claude and Groq. Apply migration `202612110003_user_ai_provider_settings.sql` before using AI settings. The API currently applies in-memory IP-based rate limits to upload and chat routes. Use a shared Redis-backed store for multi-instance deployments. Malware scanning, formal audit events, operational alerting and load testing remain required before a broad public launch.
 - Existing Supabase installations must apply migrations `202612100001_evidence_first_search.sql`, `202612100002_ai_usage_metering.sql` (a no-op retained for migration-history continuity), `202612100003_durable_document_ingestion.sql`, `202612100004_atomic_version_reservation.sql`, `202612100005_enforce_document_version_relationships.sql`, `202612100006_retry_failed_ingestion.sql` and `202612100007_remove_ai_usage_metering.sql` in order. The final migration removes any legacy usage table left by earlier builds. Editing SQL files does not update a hosted database automatically.
 
 ## Stack
@@ -39,7 +41,7 @@ ViralLens is deliberately LLM-free. It extracts searchable text from private PDF
 3. Copy `.env.example` to `.env`. Configure Supabase URL, anon key and server-only service-role key.
 4. Run `npm install`.
 5. Start the web app and API with `npm run dev`.
-6. In another terminal, start the worker with `npm run worker:dev --workspace @virallens/api`.
+6. `npm run dev` starts the web app, API and ingestion worker together.
 7. OCR is enabled by default. Set `OCR_ENABLED=false` to disable it; configure `OCR_LANGUAGE`, `OCR_MAX_PAGES` and `OCR_RENDER_SCALE` as needed.
 
 
